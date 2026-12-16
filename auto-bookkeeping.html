@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自动做账 · AutoLedger v2</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E账%3C/text%3E%3C/svg%3E">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#f4f6f8;--card:#fff;--text:#17202a;--muted:#6b7785;--line:#e3e8ee;--green:#0e9f6e;--red:#e05252;--blue:#2563eb;--radius:14px}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;background:var(--bg);color:var(--text);padding:20px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+  h1{font-size:26px} h1 small{font-size:13px;color:var(--muted);font-weight:400;margin-left:8px}
+  .badge{background:#e6f7ef;color:#067a52;padding:5px 12px;border-radius:99px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+  .card h2{font-size:16px;margin-bottom:12px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input,select,textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff;color:var(--text)}
+  input:focus,select:focus,textarea:focus{outline:2px solid #bcd3ff;border-color:var(--blue)}
+  button{border:0;border-radius:10px;padding:10px 16px;font-size:14px;cursor:pointer;background:var(--blue);color:#fff;font-family:inherit}
+  button:hover{filter:brightness(1.08)} button.ghost{background:#eef2f7;color:var(--text)} button.danger{background:#fdecec;color:var(--red)}
+  button.small{padding:5px 10px;font-size:13px}
+  #quick{flex:1;min-width:240px;font-size:15px;padding:12px 14px}
+  .hint{color:var(--muted);font-size:13px;margin-top:8px;line-height:1.6}
+  .drop{border:2px dashed #c4d2e0;border-radius:var(--radius);padding:26px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+  .drop.over{border-color:var(--blue);background:#eff5ff;color:var(--blue)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .stat .label{color:var(--muted);font-size:13px} .stat .value{font-size:24px;font-weight:700;margin-top:6px}
+  .in{color:var(--green)} .out{color:var(--red)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .bar-row{display:grid;grid-template-columns:76px 1fr 92px;gap:10px;align-items:center;margin:9px 0;font-size:14px}
+  .bar{height:10px;background:#edf1f5;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+  .bar-row .amt{text-align:right;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--muted);font-weight:500;font-size:13px}
+  td.amt{text-align:right;font-weight:600;white-space:nowrap} th.amt{text-align:right}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#eef2f7;font-size:12px;color:var(--muted)}
+  select.cat{padding:4px 6px;font-size:13px;border-radius:8px}
+  .insights li{margin:7px 0 7px 18px;line-height:1.6;font-size:14px}
+  .progress{height:12px;background:#edf1f5;border-radius:99px;overflow:hidden;margin-top:8px}.progress i{display:block;height:100%;background:var(--green)}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);background:#17202a;color:#fff;padding:12px 20px;border-radius:12px;font-size:14px;transition:.25s;opacity:0;max-width:90vw;text-align:center;z-index:9}
+  #toast.show{transform:translateX(-50%);opacity:1}
+  .empty{text-align:center;color:var(--muted);padding:30px 10px;line-height:1.8}
+  footer{color:var(--muted);font-size:13px;text-align:center;padding:14px;line-height:1.7}
+  body.dark{--bg:#11161c;--card:#1b222b;--text:#e8edf2;--muted:#9aa7b4;--line:#2c3642}
+  body.dark input,body.dark select,body.dark textarea{background:#141b23}
+  body.dark button.ghost{background:#2a333f} body.dark .tag{background:#2a333f}
+  body.dark .bar,body.dark .progress{background:#2a333f} body.dark .badge{background:#123528;color:#5fd3a5}
+  details.card summary{cursor:pointer;font-size:16px;font-weight:600;list-style:none}
+  details.card summary::-webkit-details-marker{display:none}
+  details.card summary::after{content:" ▸";color:var(--muted)} details.card[open] summary::after{content:" ▾"}
+  details.card .body{margin-top:14px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
+  .item:last-child{border-bottom:0} .item .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal .dow{text-align:center;color:var(--muted);font-size:12px;padding:4px 0}
+  .cal .day{border:1px solid var(--line);border-radius:10px;padding:6px;min-height:52px;font-size:12px}
+  .cal .day b{font-size:13px} .cal .day .amt{display:block;color:var(--red);margin-top:3px}
+  .cal .day.today{outline:2px solid var(--blue)}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;margin-top:10px}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+  label.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}
+  #lockOverlay{position:fixed;inset:0;background:rgba(10,15,20,.72);display:flex;align-items:center;justify-content:center;z-index:50}
+  #lockOverlay[hidden]{display:none}
+  #lockOverlay .box{background:var(--card);color:var(--text);border-radius:16px;padding:28px;width:min(340px,90vw);text-align:center}
+  @media print{
+    body{background:#fff;padding:0} button,.drop,#quick,#search,#typeFilter,#catFilter,.badge,#lockOverlay{display:none!important}
+    .card,.stat{border-color:#ccc;break-inside:avoid} select.cat{border:0;appearance:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>自动做账<small>AutoLedger v2 · 开源本地版</small></h1>
+    <span class="row"><label>🌐 <select id="langSelect" aria-label="Language"><option value="zh">简体中文</option><option value="en">English</option><option value="vi">Tiếng Việt</option><option value="ms">Bahasa Melayu</option><option value="fr">Français</option><option value="ja">日本語</option></select></label><span class="badge">🔒 本地运行 · 账本不上传 · 断网可用</span></span>
+  </header>
+  <div class="row" style="margin-bottom:14px">
+    <label>账本 <select id="bookSelect"></select></label>
+    <button class="ghost small" id="newBookBtn">＋ 新建账本</button>
+    <button class="ghost small" id="delBookBtn">删除当前账本</button>
+    <span style="flex:1"></span>
+    <button class="ghost small" id="hideBtn">🙈 隐藏金额</button>
+    <button class="ghost small" id="darkBtn">🌙 深色模式</button>
+    <button class="ghost small" id="pinBtn">🔐 设置密码锁</button>
+  </div>
+  <div id="lockOverlay" hidden><div class="box">
+    <h2 style="margin-bottom:10px">🔐 请输入密码</h2>
+    <p class="hint" style="margin-bottom:12px">本地防窥锁，数据没有加密，别把密码忘了。</p>
+    <input id="lockPin" type="password" inputmode="numeric" placeholder="PIN 码" style="width:100%;text-align:center;font-size:18px">
+    <button id="lockBtn" style="width:100%;margin-top:12px">解锁</button>
+    <p class="hint" id="lockMsg"></p>
+  </div></div>
+
+  <section class="card">
+    <h2>一句话记账</h2>
+    <div class="row">
+      <input id="quick" placeholder="例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500">
+      <button id="quickBtn">记上</button>
+    </div>
+    <p class="hint">自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。</p>
+  </section>
+
+  <section class="stats" id="assetStats" style="margin-bottom:14px"></section>
+
+  <details class="card" open>
+    <summary id="formTitle">✏️ 记一笔（完整表单）</summary>
+    <div class="body">
+      <div class="row">
+        <select id="fType"><option value="out">支出</option><option value="in">收入</option><option value="transfer">转账 / 还款</option></select>
+        <input type="date" id="fDate">
+        <input type="number" id="fAmount" min="0" step="0.01" placeholder="金额 ¥" style="width:130px">
+        <input id="fDesc" placeholder="说明，如：午饭 / 房租 / 工资" style="flex:1;min-width:160px">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label id="catRow">分类 <select id="fCat"></select></label>
+        <label>账户 <select id="fAccount"></select></label>
+        <label id="toAccountRow" hidden>转入账户 <select id="fToAccount"></select></label>
+        <input id="fTags" placeholder="标签，逗号分隔，如：出差,公司" style="width:190px">
+        <input id="fNote" placeholder="备注" style="flex:1;min-width:120px">
+        <label class="chk"><input type="checkbox" id="fReimburse"> 待报销</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="chk"><input type="checkbox" id="fSplitCheck"> 拆分到多个分类</label>
+        <label class="chk"><input type="checkbox" id="fAAcheck"> AA 分摊（金额填总金额）</label>
+        <span id="aaRow" hidden><label>共 <input type="number" id="fPeople" min="2" value="2" style="width:64px"> 人</label>
+        <label class="chk"><input type="checkbox" id="fAAreceivable" checked> 记一笔待收（别人欠我的）</label></span>
+      </div>
+      <div id="splitRow" hidden style="margin-top:10px">
+        <textarea id="fSplitText" rows="3" style="width:100%" placeholder="每行一个分类和金额，合计要等于上面的总金额，例如：&#10;餐饮 120&#10;交通 30"></textarea>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="formBtn">保存这笔</button>
+        <button class="ghost" id="cancelEditBtn" hidden>取消编辑</button>
+      </div>
+    </div>
+  </details>
+
+  <section class="card">
+    <h2>导入账单（自动做账）</h2>
+    <div class="drop" id="drop">📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件<br><small>支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本</small></div>
+    <input type="file" id="file" accept=".csv,.txt,.xlsx,.ofx,.qif" multiple hidden>
+    <div class="drop" id="invoiceDrop" style="margin-top:12px">🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择<br><small>自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重</small></div>
+    <input type="file" id="invoiceFile" accept=".pdf,application/pdf" multiple hidden>
+    <div class="row" style="margin-top:10px"><button class="ghost" id="invoiceZipBtn" hidden>⬇ 下载整理后的发票包（按日期_销售方_金额重命名）</button></div>
+    <div id="invoiceResult" class="hint"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="sampleBtn">载入示例数据看看效果</button>
+      <button id="xlsxBtn">⬇ 下载 Excel 账本（.xlsx）</button>
+      <button class="ghost" id="exportBtn">下载 CSV</button>
+      <button class="ghost" id="pdfBtn">下载 PDF 报表</button>
+      <button class="ghost" id="backupBtn">备份账本</button>
+      <button class="ghost" id="restoreBtn">恢复备份</button>
+      <input type="file" id="restoreFile" accept=".json" hidden>
+      <button class="danger" id="clearBtn">清空当前账本账目</button>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）</summary>
+    <div class="body">
+      <div id="accountsList"></div>
+      <div class="row" style="margin-top:12px">
+        <input id="aName" placeholder="账户名，如：招商银行卡" style="width:170px">
+        <select id="aType"><option value="现金">现金</option><option value="银行卡">银行卡</option><option value="支付宝">支付宝</option><option value="微信">微信</option><option value="信用卡">信用卡</option><option value="投资">投资</option><option value="其他">其他</option></select>
+        <input type="number" id="aInitial" step="0.01" placeholder="初始余额 ¥" style="width:130px">
+        <input type="number" id="aLimit" step="0.01" placeholder="信用卡额度 ¥" style="width:140px">
+        <input type="number" id="aRepayDay" min="1" max="31" placeholder="还款日(几号)" style="width:120px">
+        <button id="accountBtn">添加账户</button>
+        <button class="ghost" id="cancelAccountBtn" hidden>取消编辑</button>
+      </div>
+      <p class="hint">信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。</p>
+    </div>
+  </details>
+
+  <div class="grid2">
+    <details class="card">
+      <summary>🎯 分类预算（信封预算）</summary>
+      <div class="body">
+        <div id="catBudgetList"></div>
+        <div class="row" style="margin-top:12px">
+          <select id="cbCat"></select>
+          <input type="number" id="cbAmount" min="0" step="50" placeholder="每月预算 ¥" style="width:130px">
+          <button id="catBudgetBtn">设置</button>
+        </div>
+      </div>
+    </details>
+    <details class="card">
+      <summary>🏷️ 自定义分类与自动规则</summary>
+      <div class="body">
+        <div class="row">
+          <input id="ccName" placeholder="新分类名，如：宠物" style="width:150px">
+          <select id="ccType"><option value="out">支出分类</option><option value="in">收入分类</option></select>
+          <button id="customCatBtn">添加分类</button>
+        </div>
+        <div id="customCatList" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:14px">
+          <input id="ruleKeyword" placeholder="关键词，如：星巴克" style="width:150px">
+          <span>→</span><select id="ruleCat"></select>
+          <button id="ruleBtn">添加规则</button>
+          <button class="ghost" id="applyRulesBtn">应用到已有账目</button>
+        </div>
+        <div id="rulesList" style="margin-top:8px"></div>
+        <p class="hint">规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。</p>
+      </div>
+    </details>
+  </div>
+
+  <div class="grid2">
+    <details class="card">
+      <summary>🔁 周期账单 / 订阅（房租、会员、工资…）</summary>
+      <div class="body">
+        <div id="recurringList"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="rName" placeholder="名称，如：房租" style="width:130px">
+          <input type="number" id="rAmount" min="0" step="0.01" placeholder="金额 ¥" style="width:110px">
+          <select id="rType"><option value="out">支出</option><option value="in">收入</option></select>
+          <select id="rCat"></select>
+          <select id="rAccount"></select>
+          <select id="rFreq"><option value="monthly">每月</option><option value="weekly">每周</option><option value="yearly">每年</option></select>
+          <label>下次日期 <input type="date" id="rNext"></label>
+          <button id="recurringBtn">添加周期账单</button>
+        </div>
+        <p class="hint">到期会自动生成账目（不会重复生成）。</p>
+        <div id="upcomingList"></div>
+      </div>
+    </details>
+    <details class="card">
+      <summary>🔮 现金流预测（下个月大概剩多少）</summary>
+      <div class="body"><div id="forecastBox"></div></div>
+    </details>
+  </div>
+
+  <div class="grid2">
+    <details class="card">
+      <summary>🐷 存钱目标</summary>
+      <div class="body">
+        <div id="goalsList"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="gName" placeholder="目标，如：换手机" style="width:140px">
+          <input type="number" id="gTarget" min="0" step="100" placeholder="目标金额 ¥" style="width:130px">
+          <input type="number" id="gSaved" min="0" step="100" placeholder="已存 ¥" style="width:110px">
+          <label>截止 <input type="date" id="gDeadline"></label>
+          <button id="goalBtn">添加目标</button>
+        </div>
+      </div>
+    </details>
+    <details class="card">
+      <summary>🤝 借贷往来（待收 / 待还）</summary>
+      <div class="body">
+        <div id="loansSummary"></div>
+        <div id="loansList"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="lPerson" placeholder="对方，如：小王" style="width:120px">
+          <select id="lDir"><option value="out">我借出（待收）</option><option value="in">我借入（待还）</option></select>
+          <input type="number" id="lAmount" min="0" step="0.01" placeholder="金额 ¥" style="width:110px">
+          <label>日期 <input type="date" id="lDate"></label>
+          <label>到期 <input type="date" id="lDue"></label>
+          <button id="loanBtn">添加借贷</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <details class="card" open>
+    <summary>📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）</summary>
+    <div class="body">
+      <div class="row" style="margin-bottom:8px">
+        <label>趋势范围 <select id="trendRange"><option value="6">近 6 个月</option><option value="12">近 12 个月</option></select></label>
+        <span class="hint" style="margin:0">绿=收入，红=支出；分类占比和日历按上面选的月份</span>
+      </div>
+      <div id="trendChart"></div>
+      <div class="grid2" style="margin-top:14px">
+        <div><h2 style="font-size:15px;margin-bottom:8px">支出分类占比</h2><div id="donutChart"></div></div>
+        <div><h2 style="font-size:15px;margin-bottom:8px">账户资产分布</h2><div id="accountDist"></div></div>
+      </div>
+      <h2 style="font-size:15px;margin:16px 0 8px">记账日历（每天花了多少）</h2>
+      <div id="calendarBox"></div>
+      <h2 style="font-size:15px;margin:16px 0 8px">年度汇总</h2>
+      <div id="yearlySummary"></div>
+    </div>
+  </details>
+
+  <div class="row" style="margin-bottom:12px">
+    <label>查看月份 <input type="month" id="month"></label>
+    <button class="ghost small" id="allMonthBtn">看全部</button>
+    <label>本月预算 ¥ <input type="number" id="budget" min="0" step="100" style="width:110px" placeholder="如 5000"></label>
+    <button class="ghost small" id="budgetBtn">保存预算</button>
+  </div>
+
+  <section class="stats" id="stats"></section>
+  <div style="height:14px"></div>
+
+  <div class="grid2">
+    <section class="card"><h2>支出分类占比</h2><div id="cats"></div><div id="budgetBox"></div></section>
+    <section class="card"><h2>自动分析</h2><ul class="insights" id="insights"></ul></section>
+  </div>
+
+  <section class="card">
+    <h2>账目明细</h2>
+    <div class="row" style="margin-bottom:10px">
+      <input id="search" placeholder="搜索商户 / 备注 / 标签" style="flex:1;min-width:160px">
+      <select id="typeFilter"><option value="">全部</option><option value="in">只看收入</option><option value="out">只看支出</option><option value="transfer">只看转账</option></select>
+      <select id="catFilter"><option value="">全部分类</option></select>
+      <select id="accountFilter"><option value="">全部账户</option></select>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <label>从 <input type="date" id="dateFrom"></label>
+      <label>到 <input type="date" id="dateTo"></label>
+      <input type="number" id="minAmt" min="0" placeholder="最小金额" style="width:110px">
+      <input type="number" id="maxAmt" min="0" placeholder="最大金额" style="width:110px">
+      <input id="tagFilter" placeholder="标签" style="width:110px">
+      <label class="chk"><input type="checkbox" id="reimburseFilter"> 只看待报销</label>
+      <button class="ghost small" id="clearFilterBtn">清除筛选</button>
+      <button class="danger small" id="deleteSelectedBtn">删除所选</button>
+      <button class="danger small" id="deleteFilteredBtn">删除当前筛选结果</button>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th><input type="checkbox" id="selectAll"></th><th>日期</th><th>说明</th><th>分类（改了会记住）</th><th>账户</th><th>来源</th><th class="amt">金额</th><th>操作</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+    <div class="empty" id="empty" hidden>还没有账目。<br>在上面输入一句话记账，或导入账单文件，或先载入示例数据。</div>
+  </section>
+
+  <footer>数据只保存在这台设备里。换电脑前请先「备份账本」。<br>自动做账 AutoLedger · MIT 开源协议 <button class="ghost small" id="exitBtn" hidden>退出软件</button></footer>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ===== EXE 版数据落盘：账本存到本机数据文件（%AppData%\AutoLedger\data.json），
+   不再只靠浏览器缓存——清缓存、换浏览器打开，账都不会丢。
+   网页版（file:// 直接打开）没有这个接口，自动跳过，行为和以前一样。 ===== */
+let persistData=function(){};
+(function(){
+  try{
+    if(typeof location==="undefined"||!location.protocol.startsWith("http"))return;
+    const PREFIX="autoldger_";
+    const snapshot=function(){
+      const o={};
+      for(let i=0;i<localStorage.length;i++){
+        const k=localStorage.key(i);
+        if(k&&k.startsWith(PREFIX))o[k]=localStorage.getItem(k);
+      }
+      return o;
+    };
+    const push=function(){
+      try{
+        fetch("/api/data",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(snapshot()),keepalive:true}).catch(function(){});
+      }catch(e){}
+    };
+    let timer=null;
+    persistData=function(){clearTimeout(timer);timer=setTimeout(push,300)};
+    /* 启动时先把数据文件里的账本读回来，再让下面的代码读 localStorage */
+    const xhr=new XMLHttpRequest();
+    xhr.open("GET","/api/data",false);
+    xhr.send();
+    if(xhr.status===200){
+      const data=JSON.parse(xhr.responseText||"{}");
+      const keys=Object.keys(data).filter(function(k){return k.startsWith(PREFIX)});
+      if(keys.length){
+        /* 数据文件为准；先清掉浏览器里可能残留的旧账本键，避免已删账本复活 */
+        Object.keys(snapshot()).forEach(function(k){localStorage.removeItem(k)});
+        keys.forEach(function(k){localStorage.setItem(k,data[k])});
+      }else if(Object.keys(snapshot()).length){
+        push(); /* 首次升级：把浏览器里已有的账迁移进数据文件 */
+      }
+    }
+    addEventListener("beforeunload",function(){
+      try{
+        navigator.sendBeacon("/api/data",
+          new Blob([JSON.stringify(snapshot())],{type:"application/json"}));
+      }catch(e){}
+    });
+  }catch(e){}
+})();
+/* ===== 多语言 i18n：简体中文 / English / Tiếng Việt / Bahasa Melayu / Français / 日本語 =====
+   存储值（分类、账户类型等）保持中文不变，仅显示时翻译，兼容旧数据。 */
+const I18N={"en":{"自动做账":"AutoLedger","开源本地版":"Open-source local edition","本地运行 · 账本不上传 · 断网可用":"Runs locally · Your books never leave this device · Works offline","账本":"Book","＋ 新建账本":"＋ New book","删除当前账本":"Delete this book","🙈 隐藏金额":"🙈 Hide amounts","👀 显示金额":"👀 Show amounts","🌙 深色模式":"🌙 Dark mode","☀️ 浅色模式":"☀️ Light mode","🔐 设置密码锁":"🔐 Set PIN lock","🔐 取消密码锁":"🔐 Remove PIN lock","🔐 请输入密码":"🔐 Enter your PIN","本地防窥锁，数据没有加密，别把密码忘了。":"A local privacy lock — your data is not encrypted, so don't forget the PIN.","PIN 码":"PIN","解锁":"Unlock","已解锁":"Unlocked","PIN 码不对，再试一次。":"Wrong PIN, please try again.","一句话记账":"Quick entry","例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500":"e.g. Lunch 35 / Taxi yesterday 28 / Salary received 8000 / Rent 2500","记上":"Add","自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。":"Automatically detects the amount, income/expense and category. You can also drop statement files exported from WeChat, Alipay or your bank below — they are imported, de-duplicated and categorized automatically.","✏️ 记一笔（完整表单）":"✏️ Add entry (full form)","✏️ 编辑账目":"✏️ Edit entry","支出":"Expense","收入":"Income","转账 / 还款":"Transfer / repayment","转账":"Transfer","金额 ¥":"Amount ¥","说明，如：午饭 / 房租 / 工资":"Description, e.g. Lunch / Rent / Salary","分类":"Category","账户":"Account","转入账户":"To account","标签，逗号分隔，如：出差,公司":"Tags, comma-separated, e.g. Trip, Work","备注":"Note","待报销":"To be reimbursed","拆分到多个分类":"Split across categories","AA 分摊（金额填总金额）":"Split the bill (enter the total)","共":"people:","人":"people","记一笔待收（别人欠我的）":"Record amount owed to me","每行一个分类和金额，合计要等于上面的总金额，例如：":"One category and amount per line; the total must match the amount above, e.g.:","餐饮 120":"Food & dining 120","交通 30":"Transport 30","保存这笔":"Save entry","保存修改":"Save changes","取消编辑":"Cancel editing","导入账单（自动做账）":"Import statements","📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件":"📄 Drop statement files here (multiple at once), or click to choose","支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本":"Supports CSV and Excel (.xlsx) statements from WeChat Pay, Alipay and banks, plus OFX / QIF, and books exported from this app","🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择":"🧾 Drop e-invoice PDFs here (multiple at once), or click to choose","自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重":"Automatically reads the issue date, total, tax, seller and invoice number, posts the entry and de-duplicates by invoice number","⬇ 下载整理后的发票包（按日期_销售方_金额重命名）":"⬇ Download organized invoices (renamed by date_seller_amount)","载入示例数据看看效果":"Load sample data","⬇ 下载 Excel 账本（.xlsx）":"⬇ Download Excel book (.xlsx)","下载 CSV":"Download CSV","下载 PDF 报表":"Download PDF report","备份账本":"Back up book","恢复备份":"Restore backup","清空当前账本账目":"Clear all entries in this book","💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）":"💳 Accounts & assets (cash / bank cards / Alipay / WeChat / credit cards / investments)","账户名，如：招商银行卡":"Account name, e.g. Main bank card","现金":"Cash","银行卡":"Bank card","支付宝":"Alipay","微信":"WeChat","信用卡":"Credit card","投资":"Investments","其他":"Other","初始余额 ¥":"Opening balance ¥","信用卡额度 ¥":"Credit limit ¥","还款日(几号)":"Repayment day (day of month)","添加账户":"Add account","保存账户":"Save account","信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。":"For a credit card, enter a negative opening balance for money owed (e.g. -2000 if you owe 2000). Use “Transfer / repayment” in the form above for transfers and repayments — they don't count as income or expenses.","🎯 分类预算（信封预算）":"🎯 Category budgets (envelope budgeting)","每月预算 ¥":"Monthly budget ¥","设置":"Set","🏷️ 自定义分类与自动规则":"🏷️ Custom categories & auto rules","新分类名，如：宠物":"New category, e.g. Pets","支出分类":"Expense category","收入分类":"Income category","添加分类":"Add category","关键词，如：星巴克":"Keyword, e.g. Starbucks","添加规则":"Add rule","应用到已有账目":"Apply to existing entries","规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。":"Rules, and the habits the app learns when you change a category, are used to categorize imported statements automatically.","🔁 周期账单 / 订阅（房租、会员、工资…）":"🔁 Recurring bills / subscriptions (rent, memberships, salary…)","名称，如：房租":"Name, e.g. Rent","每月":"Monthly","每周":"Weekly","每年":"Yearly","下次日期":"Next date","添加周期账单":"Add recurring bill","到期会自动生成账目（不会重复生成）。":"Entries are created automatically when due (never duplicated).","🔮 现金流预测（下个月大概剩多少）":"🔮 Cash-flow forecast (roughly what's left next month)","🐷 存钱目标":"🐷 Savings goals","目标，如：换手机":"Goal, e.g. New phone","目标金额 ¥":"Target amount ¥","已存 ¥":"Saved so far ¥","截止":"Deadline","添加目标":"Add goal","🤝 借贷往来（待收 / 待还）":"🤝 Loans (owed to me / I owe)","对方，如：小王":"Person, e.g. Alex","我借出（待收）":"I lent (owed to me)","我借入（待还）":"I borrowed (I owe)","日期":"Date","到期":"Due","添加借贷":"Add loan","📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）":"📊 Reports & charts (trend / category share / calendar / yearly / assets)","趋势范围":"Trend range","近 6 个月":"Last 6 months","近 12 个月":"Last 12 months","绿=收入，红=支出；分类占比和日历按上面选的月份":"Green = income, red = expenses; category share and calendar use the month selected below","支出分类占比":"Spending by category","账户资产分布":"Assets by account","记账日历（每天花了多少）":"Spending calendar (per day)","年度汇总":"Yearly summary","查看月份":"Month","看全部":"All time","本月预算 ¥":"Monthly budget ¥","如 5000":"e.g. 5000","保存预算":"Save budget","自动分析":"Insights","账目明细":"Entries","搜索商户 / 备注 / 标签":"Search merchant / note / tag","全部":"All","只看收入":"Income only","只看支出":"Expenses only","只看转账":"Transfers only","全部分类":"All categories","全部账户":"All accounts","从":"From","到":"To","最小金额":"Min amount","最大金额":"Max amount","标签":"Tag","只看待报销":"Reimbursable only","清除筛选":"Clear filters","删除所选":"Delete selected","删除当前筛选结果":"Delete filtered results","说明":"Description","分类（改了会记住）":"Category (changes are remembered)","来源":"Source","金额":"Amount","操作":"Actions","还没有账目。":"No entries yet.","在上面输入一句话记账，或导入账单文件，或先载入示例数据。":"Use quick entry above, import a statement file, or load the sample data.","数据只保存在这台设备里。换电脑前请先「备份账本」。":"Your data stays on this device. Back up your book before switching computers.","MIT 开源协议":"MIT License","退出软件":"Quit","自动做账已退出，可以关闭这个页面了。":"AutoLedger has quit — you can close this page.","餐饮":"Food & dining","交通":"Transport","购物":"Shopping","住房":"Housing","水电通讯":"Utilities & telecom","医疗":"Health","教育":"Education","娱乐":"Entertainment","人情往来":"Gifts & social","办公经营":"Work & business","转账还款":"Transfers & repayments","其他支出":"Other expenses","工资":"Salary","兼职副业":"Side income","经营收入":"Business income","理财收益":"Investment returns","红包转账":"Red packets & transfers in","退款":"Refunds","其他收入":"Other income","个人账本":"Personal book","未分配":"Unassigned","未命名":"Untitled","手动":"Manual","示例":"Sample","发票":"Invoice","发票PDF":"Invoice PDF","导入账目":"Imported","没找到金额，试试这样写：午饭 35":"No amount found — try writing it like this: Lunch 35","这笔好像已经记过了，没有重复添加":"This looks like it's already recorded, so it wasn't added again","已记：":"Recorded: ","导入完成：新增 ":"Import complete: added "," 笔":" entries","，跳过重复 ":", skipped duplicates: ","，跳过无法识别/已关闭 ":", skipped unrecognized/closed: "," 行":" rows","；没认出：":"; couldn't read: ","（需要有「日期」和「金额」两列）":" (needs “Date” and “Amount” columns)","请选择 PDF 发票文件":"Please choose PDF invoice files","：没识别出金额（可能是扫描件图片发票，需要 OCR 版）":": no amount recognized (it may be a scanned image invoice, which needs OCR)","：发票号 ":": invoice no. "," 已入账，跳过":" already posted, skipped","：已入账，跳过":": already posted, skipped","（税额 ":" (tax "," 发票号 ":" invoice no. ","，已入账（":", posted (","：读取失败":": couldn't read the file","发票识别完成：入账 ":"Invoice recognition complete: posted "," 张":" invoices","，重复跳过 ":", duplicates skipped: ","，未识别 ":", not recognized: ","发票包已下载，文件名已按日期_销售方_金额整理":"Invoice pack downloaded, files renamed by date_seller_amount","已载入 ":"Loaded "," 笔示例数据":" sample entries","示例数据已经载入过了":"Sample data is already loaded","账本是空的":"This book is empty","已下载 CSV，Excel / WPS / Numbers 都能打开":"CSV downloaded — it opens in Excel, WPS and Numbers","在打印窗口里选「另存为 PDF」即可下载":"Choose “Save as PDF” in the print dialog to download","账本是空的，先记账或导入账单":"This book is empty — add an entry or import a statement first","Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表":"Excel book downloaded: entries + monthly/category summaries + accounts/budgets/goals","备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入":"Backup downloaded (all books, accounts, budgets, goals, etc.) — use “Restore backup” on the new computer","恢复成功，当前账本共 ":"Restored — this book now has ","这个备份文件读不了":"That backup file couldn't be read","确定清空全部账目吗？建议先备份。":"Clear all entries? Backing up first is recommended.","账本已清空":"Book cleared","总预算已保存：每月 ":"Total monthly budget saved: ","总预算已取消":"Total budget removed","拆分合计 ":"Split total "," 不等于总金额 ":" doesn't match the total ","（拆分）":" (split)","拆分":"Split"," 人，自己那份）":" people, my share)","AA分摊":"Bill split","AA同伴":"Bill-split partner","新账本":"New book","按这个节奏，下个月大概能剩下 ":"At this pace, next month you'll have about ","，没问题。":" left — looking good.","按这个节奏，下个月大概会超支 ":"At this pace, next month you'll overspend by about ","，建议提前收一收大额支出。":" — consider trimming big expenses early."," 收入 ":" income "," 支出 ":" expenses ","收支趋势图":"Income and expense trend chart","这个月还没有支出。":"No expenses this month.","支出分类占比图":"Spending by category chart","总支出":"Total expenses","周一":"Mon","周二":"Tue","周三":"Wed","周四":"Thu","周五":"Fri","周六":"Sat","周日":"Sun","总资产":"Total assets","总负债":"Total liabilities","净资产":"Net worth","待收（别人欠我）":"Owed to me","待还（我欠别人）":"I owe"," · 初始 ":" · opening "," · 欠款 ":" · owed "," · 额度 ":" · limit "," · 还可用 ":" · available "," · 每月 ":" · repayment on day "," 号还款":" of each month","编辑":"Edit","删除":"Delete","还没有账户，在下面添加。":"No accounts yet — add one below.","删除账户「":"Delete account “","」？已有账目会保留，只是账户显示为未分配。":"”? Existing entries will be kept, just shown as unassigned.","账户已删除":"Account deleted","账户还没有余额。":"Accounts have no balance yet."," 预算 ":" budget ","超支 ":"Over budget by ","还剩 ":"Left ","已用 ":"Used ","还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。":"No category budgets yet. For example, set Food & dining to 1500 a month and overspending will be flagged in red.","分类预算已删除":"Category budget deleted","已暂停":"Paused"," · 下次 ":" · next ","启用":"Resume","暂停":"Pause","还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。":"No recurring bills yet. Add monthly items like rent, streaming memberships or salary so you don't have to enter them by hand.","周期账单已删除（已生成的账目保留）":"Recurring bill deleted (entries already created are kept)","接下来到期：":"Coming up:","近 3 个月平均：每月收入 ":"Last 3 months average: monthly income ","，支出 ":", expenses ","（不含周期账单）。":" (excluding recurring bills).","周期账单折算每月：收入 ":"Recurring bills per month: income ","预测下个月：收入约 ":"Forecast for next month: income about ","，支出约 ":", expenses about "," · 截止 ":" · deadline ","存入金额":"Deposit amount","存入":"Deposit","🎉 已达成":"🎉 Reached","还差 ":"Still need ","还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。":"No savings goals yet. For example “New phone 6000” — save a little at a time and watch the bar grow.","先填存入金额":"Enter a deposit amount first","已存入 ":"Deposited ","目标已删除":"Goal deleted","待收":"Owed to me","待还":"I owe","我借出 · 待收":"I lent · owed to me","我借入 · 待还":"I borrowed · I owe","已还清":"Settled"," · 到期 ":" · due ","标记已还清":"Mark as settled","还没有借贷记录。":"No loan records yet.","已标记还清":"Marked as settled","借贷记录已删除":"Loan record deleted","还没有自定义分类。":"No custom categories yet.","分类已删除（已有账目保留原分类名）":"Category deleted (existing entries keep the old category name)","记住的习惯：「":"Learned habit: “","还没有自动规则。导入账单时按关键词自动分类。":"No auto rules yet. Imported statements are categorized by keyword.","规则已删除":"Rule deleted","已忘掉这条习惯":"Habit forgotten","年份":"Year","结余":"Balance","笔数":"Entries","还没有数据。":"No data yet.","先填金额":"Enter an amount first","账目已更新":"Entry updated","转出和转入不能是同一个账户":"Source and destination can't be the same account","转账已记，不计入收支":"Transfer recorded — it doesn't count as income or expense","拆分格式不对，每行写：分类 金额":"Split format is wrong — one per line: Category Amount","拆分账单":"Split entry","已拆成 ":"Split into "," 笔记好":" entries","AA聚餐":"Group meal (split bill)","AA 已记：自己那份 ":"Bill split recorded: my share ","，待收 ":", owed to me ","没记上，检查一下金额":"Couldn't record it — check the amount","已复制一笔到今天":"Copied to today","复制":"Copy","先填账户名":"Enter an account name first","账户已更新":"Account updated","账户已添加":"Account added","选分类并填每月预算":"Choose a category and enter a monthly budget","」每月预算 ":"” monthly budget: ","先填分类名":"Enter a category name first","这个分类已经有了":"That category already exists","分类「":"Category “","」已添加":"” added","填关键词并选分类":"Enter a keyword and choose a category","规则已添加":"Rule added","，已更新 ":", updated "," 笔旧账":" existing entries","已按规则更新 ":"Updated entries by rule: ","没有需要更新的账目":"No entries needed updating","填名称和金额":"Enter a name and amount","周期账单已添加":"Recurring bill added","，已自动生成 ":", automatically created "," 笔到期账目":" due entries","填目标名和目标金额":"Enter a goal name and target amount","存钱目标已添加":"Savings goal added","填对方和金额":"Enter the person and amount","借贷已记录":"Loan recorded","先勾选要删除的账目":"Select the entries to delete first","删除选中的 ":"Delete the selected "," 笔账目？":" entries?","当前筛选结果是空的":"The current filter result is empty","删除当前筛选出的全部 ":"Delete all "," 笔账目？建议先备份。":" filtered entries? Backing up first is recommended.","已删除 ":"Deleted ","已切换到「":"Switched to “","」，共 ":"”, ","新账本叫什么？比如：小店账本 / 公司账本":"What's the new book called? e.g. Shop book / Company book","小店账本":"Shop book","账本「":"Book “","」已建好，数据和别的账本互不干扰":"” created — its data is separate from your other books","至少保留一个账本":"Keep at least one book","删除账本「":"Delete book “","」和它里面的全部数据？建议先备份。":"” and all its data? Backing up first is recommended.","账本已删除":"Book deleted","输入当前 PIN 码取消密码锁：":"Enter your current PIN to remove the lock:","密码锁已取消":"PIN lock removed","PIN 码不对":"Wrong PIN","设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：":"Set a PIN (at least 4 digits). This is a local privacy lock without strong encryption — if you forget it, you'll have to clear browser data:","PIN 码至少 4 位":"PIN must be at least 4 digits","再输入一次确认：":"Enter it again to confirm:","两次输入不一样，没有设置":"The two PINs don't match — nothing was set","密码锁已设置，下次打开要输入 PIN 码":"PIN lock set — you'll need it next time you open the app","日均支出":"Daily average spending","账目笔数":"Number of entries","待报销合计":"Total to be reimbursed","这个月还没有支出记录。":"No expenses recorded this month.","本月总预算 ":"Total budget this month: ","，已用 ":", used ","，已超支 ":", over budget by ","最大支出是「":"Your biggest spending category is “","，占支出的 ":", which is ","储蓄率 ":"Savings rate ","，不错，继续保持。":" — nice, keep it up.","，低于 20% 时建议看看大额支出。":" — below 20%, it's worth reviewing big expenses.","有一笔明显偏大的支出：":"One unusually large expense: ","，是平均每笔的 ":", which is "," 倍。":"× the average entry.","花钱最多的地方是「":"You spend the most at “","和上月比，支出":"Compared with last month, expenses are ","多了 ":"up by ","少了 ":"down by ","（上月 ":" (last month: ","」分类预算超支 ":"” category budget exceeded by ","（预算 ":" (budget ","」欠款 ":"” owed: ","，每月 ":", repayment due on day "," 号还款，别忘了。":" of each month — don't forget.","有 ":"There are "," 笔还没分准类，在下面改一次分类，软件以后会自动记住。":" entries not categorized accurately yet — change a category below once and the app will remember.","记几笔账后，这里会自动生成分析。":"Add a few entries and insights will appear here automatically.","已记住：「":"Remembered: “","」以后都算「":"” will now count as “","」（本次更新 ":"” (updated ","已删除":"Deleted","周期账单到期，已自动生成 ":"Recurring bills due — automatically created "," 笔账目":" entries","发票号码":"Invoice number","税额":"Tax","是":"Yes","合计":"Total","月份":"Month","收支":"Income/Expense","占同类比例":"Share","月度汇总":"Monthly summary","分类汇总":"Category summary","类型":"Type","初始余额":"Opening balance","当前余额":"Current balance","信用卡额度":"Credit limit","还款日":"Repayment day","资产合计":"Total assets","负债合计":"Total liabilities","分类预算":"Category budget","本月已用":"Used this month","剩余":"Remaining","存钱目标":"Savings goal","目标":"Goal","还差":"Still needed","截止日期":"Deadline","进度":"Progress","自动做账-账本":"AutoLedger-book","自动做账-备份":"AutoLedger-backup","整理后的发票包":"Organized-invoices","语言":"Language","周期账单":"Recurring bill"},"vi":{"自动做账":"Ghi sổ tự động","开源本地版":"Bản mã nguồn mở chạy cục bộ","本地运行 · 账本不上传 · 断网可用":"Chạy cục bộ · Sổ không tải lên · Dùng được khi mất mạng","账本":"Sổ","＋ 新建账本":"＋ Tạo sổ mới","删除当前账本":"Xóa sổ hiện tại","🙈 隐藏金额":"🙈 Ẩn số tiền","👀 显示金额":"👀 Hiện số tiền","🌙 深色模式":"🌙 Chế độ tối","☀️ 浅色模式":"☀️ Chế độ sáng","🔐 设置密码锁":"🔐 Đặt khóa mật khẩu","🔐 取消密码锁":"🔐 Bỏ khóa mật khẩu","🔐 请输入密码":"🔐 Nhập mật khẩu","本地防窥锁，数据没有加密，别把密码忘了。":"Khóa chống nhìn trộm trên máy, dữ liệu không được mã hóa, đừng quên mật khẩu.","PIN 码":"Mã PIN","解锁":"Mở khóa","已解锁":"Đã mở khóa","PIN 码不对，再试一次。":"Mã PIN không đúng, thử lại nhé.","一句话记账":"Ghi sổ bằng một câu","例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500":"Ví dụ: Ăn trưa 35　/　Hôm qua đi taxi 28　/　Lương về 8000　/　Tiền thuê nhà 2500","记上":"Ghi lại","自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。":"Tự động nhận diện số tiền, thu/chi và danh mục. Bạn cũng có thể kéo thẳng tệp sao kê xuất từ WeChat, Alipay hoặc ngân hàng xuống bên dưới để tự động nhập, khử trùng lặp và phân loại.","✏️ 记一笔（完整表单）":"✏️ Ghi một khoản (biểu mẫu đầy đủ)","✏️ 编辑账目":"✏️ Chỉnh sửa khoản ghi","支出":"Chi","收入":"Thu","转账 / 还款":"Chuyển khoản / Trả nợ","转账":"Chuyển khoản","金额 ¥":"Số tiền ¥","说明，如：午饭 / 房租 / 工资":"Nội dung, ví dụ: Ăn trưa / Tiền thuê nhà / Lương","分类":"Danh mục","账户":"Tài khoản","转入账户":"Tài khoản nhận","标签，逗号分隔，如：出差,公司":"Thẻ, cách nhau bằng dấu phẩy, ví dụ: Công tác,Công ty","备注":"Ghi chú","待报销":"Chờ hoàn tiền","拆分到多个分类":"Chia vào nhiều danh mục","AA 分摊（金额填总金额）":"Chia đều AA (nhập tổng số tiền)","共":"Tổng ","人":" người","记一笔待收（别人欠我的）":"Ghi khoản phải thu (người khác nợ tôi)","每行一个分类和金额，合计要等于上面的总金额，例如：":"Mỗi dòng một danh mục và số tiền, tổng phải bằng tổng số tiền ở trên, ví dụ:","餐饮 120":"Ăn uống 120","交通 30":"Di chuyển 30","保存这笔":"Lưu khoản này","保存修改":"Lưu thay đổi","取消编辑":"Hủy chỉnh sửa","导入账单（自动做账）":"Nhập sao kê (ghi sổ tự động)","📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件":"📄 Kéo tệp sao kê vào đây (kéo nhiều tệp cùng lúc được), hoặc bấm để chọn tệp","支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本":"Hỗ trợ CSV, Excel (.xlsx) của WeChat Pay / Alipay / sao kê ngân hàng, cùng định dạng tài chính phổ biến OFX / QIF, và cả sổ do phần mềm này xuất ra","🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择":"🧾 Kéo PDF hóa đơn điện tử vào đây (chọn nhiều tệp cùng lúc), hoặc bấm để chọn","自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重":"Tự động nhận diện ngày xuất hóa đơn, tổng tiền gồm thuế, tiền thuế, bên bán và số hóa đơn; tự động ghi sổ và khử trùng lặp theo số hóa đơn","⬇ 下载整理后的发票包（按日期_销售方_金额重命名）":"⬇ Tải gói hóa đơn đã sắp xếp (đổi tên theo Ngày_Bên bán_Số tiền)","载入示例数据看看效果":"Nạp dữ liệu mẫu để xem thử","⬇ 下载 Excel 账本（.xlsx）":"⬇ Tải sổ Excel (.xlsx)","下载 CSV":"Tải CSV","下载 PDF 报表":"Tải báo cáo PDF","备份账本":"Sao lưu sổ","恢复备份":"Khôi phục bản sao lưu","清空当前账本账目":"Xóa toàn bộ khoản ghi trong sổ hiện tại","💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）":"💳 Tài khoản và tài sản (Tiền mặt / Thẻ ngân hàng / Alipay / WeChat / Thẻ tín dụng / Đầu tư)","账户名，如：招商银行卡":"Tên tài khoản, ví dụ: Thẻ ngân hàng CMB","现金":"Tiền mặt","银行卡":"Thẻ ngân hàng","支付宝":"Alipay","微信":"WeChat","信用卡":"Thẻ tín dụng","投资":"Đầu tư","其他":"Khác","初始余额 ¥":"Số dư ban đầu ¥","信用卡额度 ¥":"Hạn mức thẻ tín dụng ¥","还款日(几号)":"Ngày trả nợ (ngày mấy)","添加账户":"Thêm tài khoản","保存账户":"Lưu tài khoản","信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。":"Với thẻ tín dụng, nhập số dư ban đầu âm để thể hiện khoản đang nợ, ví dụ nợ 2000 thì nhập -2000. Chuyển khoản và trả nợ hãy chọn «Chuyển khoản / Trả nợ» trong biểu mẫu ở trên, sẽ không tính vào thu chi.","🎯 分类预算（信封预算）":"🎯 Ngân sách theo danh mục (ngân sách phong bì)","每月预算 ¥":"Ngân sách mỗi tháng ¥","设置":"Đặt","🏷️ 自定义分类与自动规则":"🏷️ Danh mục tùy chỉnh và quy tắc tự động","新分类名，如：宠物":"Tên danh mục mới, ví dụ: Thú cưng","支出分类":"Danh mục chi","收入分类":"Danh mục thu","添加分类":"Thêm danh mục","关键词，如：星巴克":"Từ khóa, ví dụ: Starbucks","添加规则":"Thêm quy tắc","应用到已有账目":"Áp dụng cho các khoản đã có","规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。":"Quy tắc và thói quen phần mềm ghi nhớ khi bạn đổi danh mục đều sẽ được dùng để tự động phân loại khi nhập sao kê.","🔁 周期账单 / 订阅（房租、会员、工资…）":"🔁 Khoản định kỳ / Đăng ký (tiền thuê nhà, gói thành viên, lương…)","名称，如：房租":"Tên, ví dụ: Tiền thuê nhà","每月":"Mỗi tháng","每周":"Mỗi tuần","每年":"Mỗi năm","下次日期":"Ngày tiếp theo","添加周期账单":"Thêm khoản định kỳ","到期会自动生成账目（不会重复生成）。":"Đến hạn sẽ tự động tạo khoản ghi (không tạo trùng).","🔮 现金流预测（下个月大概剩多少）":"🔮 Dự báo dòng tiền (tháng sau còn lại khoảng bao nhiêu)","🐷 存钱目标":"🐷 Mục tiêu tiết kiệm","目标，如：换手机":"Mục tiêu, ví dụ: Đổi điện thoại","目标金额 ¥":"Số tiền mục tiêu ¥","已存 ¥":"Đã tiết kiệm ¥","截止":"Hạn chót","添加目标":"Thêm mục tiêu","🤝 借贷往来（待收 / 待还）":"🤝 Vay mượn (phải thu / phải trả)","对方，如：小王":"Người kia, ví dụ: Minh","我借出（待收）":"Tôi cho vay (phải thu)","我借入（待还）":"Tôi đi vay (phải trả)","日期":"Ngày","到期":"Đến hạn","添加借贷":"Thêm khoản vay mượn","📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）":"📊 Biểu đồ báo cáo (xu hướng / tỷ trọng danh mục / lịch / theo năm / phân bổ tài sản)","趋势范围":"Khoảng xu hướng","近 6 个月":"6 tháng gần nhất","近 12 个月":"12 tháng gần nhất","绿=收入，红=支出；分类占比和日历按上面选的月份":"Xanh = thu, đỏ = chi; tỷ trọng danh mục và lịch theo tháng đã chọn ở trên","支出分类占比":"Tỷ trọng chi theo danh mục","账户资产分布":"Phân bổ tài sản theo tài khoản","记账日历（每天花了多少）":"Lịch ghi sổ (mỗi ngày tiêu bao nhiêu)","年度汇总":"Tổng kết năm","查看月份":"Xem tháng","看全部":"Xem tất cả","本月预算 ¥":"Ngân sách tháng này ¥","如 5000":"Ví dụ 5000","保存预算":"Lưu ngân sách","自动分析":"Phân tích tự động","账目明细":"Chi tiết các khoản","搜索商户 / 备注 / 标签":"Tìm người bán / ghi chú / thẻ","全部":"Tất cả","只看收入":"Chỉ xem thu","只看支出":"Chỉ xem chi","只看转账":"Chỉ xem chuyển khoản","全部分类":"Tất cả danh mục","全部账户":"Tất cả tài khoản","从":"Từ","到":"Đến","最小金额":"Số tiền tối thiểu","最大金额":"Số tiền tối đa","标签":"Thẻ","只看待报销":"Chỉ xem khoản chờ hoàn tiền","清除筛选":"Xóa bộ lọc","删除所选":"Xóa mục đã chọn","删除当前筛选结果":"Xóa kết quả lọc hiện tại","说明":"Nội dung","分类（改了会记住）":"Danh mục (đổi sẽ được ghi nhớ)","来源":"Nguồn","金额":"Số tiền","操作":"Thao tác","还没有账目。":"Chưa có khoản ghi nào.","在上面输入一句话记账，或导入账单文件，或先载入示例数据。":"Nhập một câu ghi sổ ở trên, hoặc nhập tệp sao kê, hoặc nạp dữ liệu mẫu trước.","数据只保存在这台设备里。换电脑前请先「备份账本」。":"Dữ liệu chỉ lưu trên thiết bị này. Trước khi đổi máy, hãy «Sao lưu sổ» trước.","MIT 开源协议":"Giấy phép mã nguồn mở MIT","退出软件":"Thoát phần mềm","自动做账已退出，可以关闭这个页面了。":"Ghi sổ tự động đã thoát, bạn có thể đóng trang này.","餐饮":"Ăn uống","交通":"Di chuyển","购物":"Mua sắm","住房":"Nhà ở","水电通讯":"Điện nước & liên lạc","医疗":"Y tế","教育":"Giáo dục","娱乐":"Giải trí","人情往来":"Hiếu hỉ & quà cáp","办公经营":"Công việc & kinh doanh","转账还款":"Chuyển khoản trả nợ","其他支出":"Chi khác","工资":"Lương","兼职副业":"Việc làm thêm","经营收入":"Thu nhập kinh doanh","理财收益":"Lợi nhuận đầu tư","红包转账":"Lì xì & chuyển khoản","退款":"Hoàn tiền","其他收入":"Thu khác","个人账本":"Sổ cá nhân","未分配":"Chưa phân bổ","未命名":"Chưa đặt tên","手动":"Thủ công","示例":"Mẫu","发票":"Hóa đơn","发票PDF":"PDF hóa đơn","导入账目":"Nhập từ tệp","没找到金额，试试这样写：午饭 35":"Không tìm thấy số tiền, thử viết thế này: Ăn trưa 35","这笔好像已经记过了，没有重复添加":"Khoản này hình như đã ghi rồi, không thêm trùng nữa","已记：":"Đã ghi:","导入完成：新增 ":"Nhập xong: thêm mới "," 笔":" khoản","，跳过重复 ":", bỏ qua trùng lặp ","，跳过无法识别/已关闭 ":", bỏ qua không nhận diện được/đã đóng "," 行":" dòng","；没认出：":"; không nhận ra:","（需要有「日期」和「金额」两列）":"(cần có hai cột «Ngày» và «Số tiền»)","请选择 PDF 发票文件":"Vui lòng chọn tệp PDF hóa đơn","：没识别出金额（可能是扫描件图片发票，需要 OCR 版）":": không nhận diện được số tiền (có thể là hóa đơn ảnh quét, cần bản OCR)","：发票号 ":": số hóa đơn "," 已入账，跳过":" đã ghi sổ, bỏ qua","：已入账，跳过":": đã ghi sổ, bỏ qua","（税额 ":"(tiền thuế "," 发票号 ":" số hóa đơn ","，已入账（":", đã ghi sổ (","：读取失败":": đọc thất bại","发票识别完成：入账 ":"Nhận diện hóa đơn xong: đã ghi "," 张":" tờ","，重复跳过 ":", bỏ qua trùng lặp ","，未识别 ":", không nhận diện được ","发票包已下载，文件名已按日期_销售方_金额整理":"Đã tải gói hóa đơn, tên tệp đã sắp xếp theo Ngày_Bên bán_Số tiền","已载入 ":"Đã nạp "," 笔示例数据":" khoản dữ liệu mẫu","示例数据已经载入过了":"Dữ liệu mẫu đã được nạp rồi","账本是空的":"Sổ trống","已下载 CSV，Excel / WPS / Numbers 都能打开":"Đã tải CSV, Excel / WPS / Numbers đều mở được","在打印窗口里选「另存为 PDF」即可下载":"Trong cửa sổ in, chọn «Lưu dưới dạng PDF» là tải được","账本是空的，先记账或导入账单":"Sổ trống, hãy ghi sổ hoặc nhập sao kê trước","Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表":"Đã tải sổ Excel: chi tiết + tổng hợp theo tháng/danh mục + bảng tài khoản/ngân sách/mục tiêu","备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入":"Đã tải bản sao lưu (gồm toàn bộ sổ, tài khoản, ngân sách, mục tiêu…), khi đổi máy dùng «Khôi phục bản sao lưu» để nhập","恢复成功，当前账本共 ":"Khôi phục thành công, sổ hiện tại có tổng cộng ","这个备份文件读不了":"Không đọc được tệp sao lưu này","确定清空全部账目吗？建议先备份。":"Chắc chắn xóa toàn bộ khoản ghi? Nên sao lưu trước.","账本已清空":"Đã xóa sạch sổ","总预算已保存：每月 ":"Đã lưu tổng ngân sách: mỗi tháng ","总预算已取消":"Đã hủy tổng ngân sách","拆分合计 ":"Tổng chia nhỏ "," 不等于总金额 ":" không bằng tổng số tiền ","（拆分）":"(chia nhỏ)","拆分":"Chia nhỏ"," 人，自己那份）":" người, phần của mình)","AA分摊":"Chia đều AA","AA同伴":"Bạn cùng chia AA","新账本":"Sổ mới","按这个节奏，下个月大概能剩下 ":"Với nhịp này, tháng sau có thể còn lại khoảng ","，没问题。":", không vấn đề gì.","按这个节奏，下个月大概会超支 ":"Với nhịp này, tháng sau có thể chi vượt khoảng ","，建议提前收一收大额支出。":", nên kiềm chế các khoản chi lớn từ sớm."," 收入 ":" Thu "," 支出 ":" Chi ","收支趋势图":"Biểu đồ xu hướng thu chi","这个月还没有支出。":"Tháng này chưa có khoản chi nào.","支出分类占比图":"Biểu đồ tỷ trọng chi theo danh mục","总支出":"Tổng chi","周一":"Thứ Hai","周二":"Thứ Ba","周三":"Thứ Tư","周四":"Thứ Năm","周五":"Thứ Sáu","周六":"Thứ Bảy","周日":"Chủ Nhật","总资产":"Tổng tài sản","总负债":"Tổng nợ phải trả","净资产":"Tài sản ròng","待收（别人欠我）":"Phải thu (người khác nợ tôi)","待还（我欠别人）":"Phải trả (tôi nợ người khác)"," · 初始 ":" · Ban đầu "," · 欠款 ":" · Đang nợ "," · 额度 ":" · Hạn mức "," · 还可用 ":" · Còn dùng được "," · 每月 ":" · Trả vào ngày "," 号还款":" hằng tháng","编辑":"Chỉnh sửa","删除":"Xóa","还没有账户，在下面添加。":"Chưa có tài khoản, thêm ở bên dưới.","删除账户「":"Xóa tài khoản «","」？已有账目会保留，只是账户显示为未分配。":"»? Các khoản đã ghi vẫn được giữ, chỉ là tài khoản hiển thị là chưa phân bổ.","账户已删除":"Đã xóa tài khoản","账户还没有余额。":"Tài khoản chưa có số dư."," 预算 ":" Ngân sách ","超支 ":"Chi vượt ","还剩 ":"Còn lại ","已用 ":"Đã dùng ","还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。":"Chưa có ngân sách theo danh mục. Ví dụ đặt cho «Ăn uống» mỗi tháng 1500, tiêu vượt sẽ tô đỏ nhắc nhở.","分类预算已删除":"Đã xóa ngân sách danh mục","已暂停":"Đã tạm dừng"," · 下次 ":" · Lần tới ","启用":"Kích hoạt","暂停":"Tạm dừng","还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。":"Chưa có khoản định kỳ. Tiền thuê nhà, gói thành viên video, lương — những khoản tháng nào cũng có, thêm vào là khỏi ghi tay mỗi tháng.","周期账单已删除（已生成的账目保留）":"Đã xóa khoản định kỳ (các khoản đã tạo vẫn giữ)","接下来到期：":"Sắp đến hạn:","近 3 个月平均：每月收入 ":"Trung bình 3 tháng gần nhất: mỗi tháng thu ","，支出 ":", chi ","（不含周期账单）。":"(không gồm khoản định kỳ).","周期账单折算每月：收入 ":"Khoản định kỳ quy đổi theo tháng: thu ","预测下个月：收入约 ":"Dự báo tháng sau: thu khoảng ","，支出约 ":", chi khoảng "," · 截止 ":" · Hạn chót ","存入金额":"Số tiền nạp vào","存入":"Nạp vào","🎉 已达成":"🎉 Đã đạt được","还差 ":"Còn thiếu ","还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。":"Chưa có mục tiêu tiết kiệm. Ví dụ «Đổi điện thoại 6000», mỗi lần để dành một ít và xem thanh tiến độ tăng dần.","先填存入金额":"Hãy nhập số tiền nạp vào trước","已存入 ":"Đã nạp vào ","目标已删除":"Đã xóa mục tiêu","待收":"Phải thu","待还":"Phải trả","我借出 · 待收":"Tôi cho vay · Phải thu","我借入 · 待还":"Tôi đi vay · Phải trả","已还清":"Đã trả hết"," · 到期 ":" · Đến hạn ","标记已还清":"Đánh dấu đã trả hết","还没有借贷记录。":"Chưa có ghi chép vay mượn.","已标记还清":"Đã đánh dấu trả hết","借贷记录已删除":"Đã xóa ghi chép vay mượn","还没有自定义分类。":"Chưa có danh mục tùy chỉnh.","分类已删除（已有账目保留原分类名）":"Đã xóa danh mục (các khoản đã ghi giữ nguyên tên danh mục cũ)","记住的习惯：「":"Thói quen đã ghi nhớ: «","还没有自动规则。导入账单时按关键词自动分类。":"Chưa có quy tắc tự động. Khi nhập sao kê sẽ tự phân loại theo từ khóa.","规则已删除":"Đã xóa quy tắc","已忘掉这条习惯":"Đã quên thói quen này","年份":"Năm","结余":"Còn lại","笔数":"Số khoản","还没有数据。":"Chưa có dữ liệu.","先填金额":"Hãy nhập số tiền trước","账目已更新":"Đã cập nhật khoản ghi","转出和转入不能是同一个账户":"Tài khoản chuyển đi và nhận không thể là cùng một tài khoản","转账已记，不计入收支":"Đã ghi chuyển khoản, không tính vào thu chi","拆分格式不对，每行写：分类 金额":"Định dạng chia nhỏ không đúng, mỗi dòng viết: Danh mục Số tiền","拆分账单":"Chia khoản chi","已拆成 ":"Đã chia thành "," 笔记好":" khoản, đã ghi xong","AA聚餐":"Ăn chung chia AA","AA 已记：自己那份 ":"Đã ghi AA: phần của mình ","，待收 ":", phải thu ","没记上，检查一下金额":"Chưa ghi được, kiểm tra lại số tiền","已复制一笔到今天":"Đã sao chép một khoản sang hôm nay","复制":"Sao chép","先填账户名":"Hãy nhập tên tài khoản trước","账户已更新":"Đã cập nhật tài khoản","账户已添加":"Đã thêm tài khoản","选分类并填每月预算":"Chọn danh mục và nhập ngân sách mỗi tháng","」每月预算 ":"» ngân sách mỗi tháng ","先填分类名":"Hãy nhập tên danh mục trước","这个分类已经有了":"Danh mục này đã có rồi","分类「":"Danh mục «","」已添加":"» đã được thêm","填关键词并选分类":"Nhập từ khóa và chọn danh mục","规则已添加":"Đã thêm quy tắc","，已更新 ":", đã cập nhật "," 笔旧账":" khoản cũ","已按规则更新 ":"Đã cập nhật theo quy tắc ","没有需要更新的账目":"Không có khoản nào cần cập nhật","填名称和金额":"Nhập tên và số tiền","周期账单已添加":"Đã thêm khoản định kỳ","，已自动生成 ":", đã tự động tạo "," 笔到期账目":" khoản đến hạn","填目标名和目标金额":"Nhập tên mục tiêu và số tiền mục tiêu","存钱目标已添加":"Đã thêm mục tiêu tiết kiệm","填对方和金额":"Nhập người kia và số tiền","借贷已记录":"Đã ghi khoản vay mượn","先勾选要删除的账目":"Hãy tích chọn khoản cần xóa trước","删除选中的 ":"Xóa "," 笔账目？":" khoản đã chọn?","当前筛选结果是空的":"Kết quả lọc hiện tại trống","删除当前筛选出的全部 ":"Xóa toàn bộ "," 笔账目？建议先备份。":" khoản đang lọc ra? Nên sao lưu trước.","已删除 ":"Đã xóa ","已切换到「":"Đã chuyển sang «","」，共 ":"», tổng cộng ","新账本叫什么？比如：小店账本 / 公司账本":"Sổ mới tên gì? Ví dụ: Sổ cửa hàng nhỏ / Sổ công ty","小店账本":"Sổ cửa hàng nhỏ","账本「":"Sổ «","」已建好，数据和别的账本互不干扰":"» đã tạo xong, dữ liệu không ảnh hưởng lẫn nhau với các sổ khác","至少保留一个账本":"Giữ lại ít nhất một sổ","删除账本「":"Xóa sổ «","」和它里面的全部数据？建议先备份。":"» và toàn bộ dữ liệu trong đó? Nên sao lưu trước.","账本已删除":"Đã xóa sổ","输入当前 PIN 码取消密码锁：":"Nhập mã PIN hiện tại để bỏ khóa mật khẩu:","密码锁已取消":"Đã bỏ khóa mật khẩu","PIN 码不对":"Mã PIN không đúng","设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：":"Đặt mã PIN (ít nhất 4 ký tự). Đây là khóa chống nhìn trộm trên máy, dữ liệu không được mã hóa mạnh, quên thì chỉ còn cách xóa dữ liệu trình duyệt:","PIN 码至少 4 位":"Mã PIN ít nhất 4 ký tự","再输入一次确认：":"Nhập lại lần nữa để xác nhận:","两次输入不一样，没有设置":"Hai lần nhập không giống nhau, chưa đặt","密码锁已设置，下次打开要输入 PIN 码":"Đã đặt khóa mật khẩu, lần sau mở sẽ phải nhập mã PIN","日均支出":"Chi trung bình mỗi ngày","账目笔数":"Số khoản ghi","待报销合计":"Tổng chờ hoàn tiền","这个月还没有支出记录。":"Tháng này chưa có ghi chép chi tiêu.","本月总预算 ":"Tổng ngân sách tháng này ","，已用 ":", đã dùng ","，已超支 ":", đã chi vượt ","最大支出是「":"Khoản chi lớn nhất là «","，占支出的 ":", chiếm ","储蓄率 ":"Tỷ lệ tiết kiệm ","，不错，继续保持。":", rất tốt, cứ giữ vững nhé.","，低于 20% 时建议看看大额支出。":", khi dưới 20% nên xem lại các khoản chi lớn.","有一笔明显偏大的支出：":"Có một khoản chi lớn bất thường:","，是平均每笔的 ":", gấp "," 倍。":" lần mức trung bình mỗi khoản.","花钱最多的地方是「":"Nơi tiêu nhiều tiền nhất là «","和上月比，支出":"So với tháng trước, chi tiêu ","多了 ":"nhiều hơn ","少了 ":"ít hơn ","（上月 ":"(tháng trước ","」分类预算超支 ":"» ngân sách danh mục chi vượt ","（预算 ":"(ngân sách ","」欠款 ":"» đang nợ ","，每月 ":", mỗi tháng ngày "," 号还款，别忘了。":" trả nợ, đừng quên nhé.","有 ":"Có "," 笔还没分准类，在下面改一次分类，软件以后会自动记住。":" khoản chưa phân loại đúng, sửa danh mục một lần ở bên dưới, phần mềm sau này sẽ tự ghi nhớ.","记几笔账后，这里会自动生成分析。":"Sau khi ghi vài khoản, phân tích sẽ tự động hiện ở đây.","已记住：「":"Đã ghi nhớ: «","」以后都算「":"» từ nay đều tính vào «","」（本次更新 ":"» (lần này cập nhật ","已删除":"Đã xóa","周期账单到期，已自动生成 ":"Khoản định kỳ đến hạn, đã tự động tạo "," 笔账目":" khoản ghi","发票号码":"Số hóa đơn","税额":"Tiền thuế","是":"Là","合计":"Tổng cộng","月份":"Tháng","收支":"Thu chi","占同类比例":"Tỷ trọng trong cùng loại","月度汇总":"Tổng hợp theo tháng","分类汇总":"Tổng hợp theo danh mục","类型":"Loại","初始余额":"Số dư ban đầu","当前余额":"Số dư hiện tại","信用卡额度":"Hạn mức thẻ tín dụng","还款日":"Ngày trả nợ","资产合计":"Tổng tài sản","负债合计":"Tổng nợ phải trả","分类预算":"Ngân sách theo danh mục","本月已用":"Đã dùng tháng này","剩余":"Còn lại","存钱目标":"Mục tiêu tiết kiệm","目标":"Mục tiêu","还差":"Còn thiếu","截止日期":"Hạn chót","进度":"Tiến độ","自动做账-账本":"Ghi sổ tự động-Sổ","自动做账-备份":"Ghi sổ tự động-Bản sao lưu","整理后的发票包":"Gói hóa đơn đã sắp xếp","语言":"Ngôn ngữ","周期账单":"Khoản định kỳ"},"ms":{"自动做账":"Perakaunan Automatik","开源本地版":"Versi tempatan sumber terbuka","本地运行 · 账本不上传 · 断网可用":"Berjalan secara tempatan · Buku akaun tidak dimuat naik · Boleh digunakan luar talian","账本":"Buku akaun","＋ 新建账本":"＋ Buku akaun baharu","删除当前账本":"Padam buku akaun semasa","🙈 隐藏金额":"🙈 Sembunyikan jumlah","👀 显示金额":"👀 Tunjukkan jumlah","🌙 深色模式":"🌙 Mod gelap","☀️ 浅色模式":"☀️ Mod cerah","🔐 设置密码锁":"🔐 Tetapkan kunci kata laluan","🔐 取消密码锁":"🔐 Buang kunci kata laluan","🔐 请输入密码":"🔐 Sila masukkan kata laluan","本地防窥锁，数据没有加密，别把密码忘了。":"Ini kunci privasi tempatan; data tidak disulitkan. Jangan lupa kata laluan anda.","PIN 码":"Kod PIN","解锁":"Buka kunci","已解锁":"Telah dibuka kunci","PIN 码不对，再试一次。":"Kod PIN salah, cuba lagi.","一句话记账":"Rekod dengan satu ayat","例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500":"Contoh: Makan tengah hari 35　/　Teksi semalam 28　/　Gaji diterima 8000　/　Sewa rumah 2500","记上":"Rekod","自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。":"Jumlah, pendapatan/perbelanjaan dan kategori dikesan secara automatik. Anda juga boleh seret fail penyata yang dieksport daripada WeChat, Alipay atau bank ke bawah untuk import, nyahduplikasi dan pengkategorian automatik.","✏️ 记一笔（完整表单）":"✏️ Rekod transaksi (borang penuh)","✏️ 编辑账目":"✏️ Edit transaksi","支出":"Perbelanjaan","收入":"Pendapatan","转账 / 还款":"Pindahan / Bayaran balik","转账":"Pindahan","金额 ¥":"Jumlah ¥","说明，如：午饭 / 房租 / 工资":"Penerangan, cth: makan tengah hari / sewa rumah / gaji","分类":"Kategori","账户":"Akaun","转入账户":"Akaun penerima","标签，逗号分隔，如：出差,公司":"Tag, pisahkan dengan koma, cth: perjalanan kerja, syarikat","备注":"Nota","待报销":"Untuk dituntut","拆分到多个分类":"Pecahkan kepada beberapa kategori","AA 分摊（金额填总金额）":"Kongsi AA (masukkan jumlah keseluruhan)","共":"Jumlah ","人":" orang","记一笔待收（别人欠我的）":"Rekod jumlah belum terima (orang lain berhutang dengan saya)","每行一个分类和金额，合计要等于上面的总金额，例如：":"Setiap baris satu kategori dan jumlah; jumlah keseluruhan mesti sama dengan jumlah di atas, contohnya:","餐饮 120":"Makanan & minuman 120","交通 30":"Pengangkutan 30","保存这笔":"Simpan transaksi ini","保存修改":"Simpan perubahan","取消编辑":"Batalkan suntingan","导入账单（自动做账）":"Import penyata (perakaunan automatik)","📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件":"📄 Seret fail penyata ke sini (boleh seret beberapa fail sekali gus), atau klik untuk memilih fail","支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本":"Menyokong CSV dan Excel (.xlsx) daripada WeChat Pay / Alipay / penyata bank, serta format kewangan umum OFX / QIF, dan juga buku akaun yang dieksport oleh perisian ini","🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择":"🧾 Seret PDF e-invois ke sini (boleh pilih banyak untuk pemprosesan pukal), atau klik untuk memilih","自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重":"Tarikh invois, jumlah termasuk cukai, amaun cukai, penjual dan nombor invois dikesan secara automatik; transaksi direkodkan secara automatik dan dinyahduplikasi mengikut nombor invois","⬇ 下载整理后的发票包（按日期_销售方_金额重命名）":"⬇ Muat turun pakej invois yang telah disusun (dinamakan semula mengikut tarikh_penjual_jumlah)","载入示例数据看看效果":"Muatkan data contoh untuk melihat hasilnya","⬇ 下载 Excel 账本（.xlsx）":"⬇ Muat turun buku akaun Excel (.xlsx)","下载 CSV":"Muat turun CSV","下载 PDF 报表":"Muat turun laporan PDF","备份账本":"Sandarkan buku akaun","恢复备份":"Pulihkan sandaran","清空当前账本账目":"Kosongkan transaksi buku akaun semasa","💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）":"💳 Akaun & aset (tunai / kad bank / Alipay / WeChat / kad kredit / pelaburan)","账户名，如：招商银行卡":"Nama akaun, cth: akaun simpanan bank","现金":"Tunai","银行卡":"Kad bank","支付宝":"Alipay","微信":"WeChat","信用卡":"Kad kredit","投资":"Pelaburan","其他":"Lain-lain","初始余额 ¥":"Baki awal ¥","信用卡额度 ¥":"Had kad kredit ¥","还款日(几号)":"Hari bayaran balik (tarikh)","添加账户":"Tambah akaun","保存账户":"Simpan akaun","信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。":"Untuk kad kredit, masukkan baki awal sebagai nombor negatif jika sudah berhutang, cth: hutang 2000 masukkan -2000. Untuk pindahan dan bayaran balik, pilih \"Pindahan / Bayaran balik\" dalam borang di atas; ia tidak akan dikira sebagai pendapatan atau perbelanjaan.","🎯 分类预算（信封预算）":"🎯 Bajet kategori (bajet sampul surat)","每月预算 ¥":"Bajet bulanan ¥","设置":"Tetapkan","🏷️ 自定义分类与自动规则":"🏷️ Kategori tersuai & peraturan automatik","新分类名，如：宠物":"Nama kategori baharu, cth: haiwan peliharaan","支出分类":"Kategori perbelanjaan","收入分类":"Kategori pendapatan","添加分类":"Tambah kategori","关键词，如：星巴克":"Kata kunci, cth: Starbucks","添加规则":"Tambah peraturan","应用到已有账目":"Gunakan pada transaksi sedia ada","规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。":"Peraturan dan tabiat yang diingati perisian apabila anda menukar kategori akan digunakan untuk mengkategorikan secara automatik semasa mengimport penyata.","🔁 周期账单 / 订阅（房租、会员、工资…）":"🔁 Bil berkala / langganan (sewa rumah, keahlian, gaji…)","名称，如：房租":"Nama, cth: sewa rumah","每月":"Setiap bulan","每周":"Setiap minggu","每年":"Setiap tahun","下次日期":"Tarikh seterusnya","添加周期账单":"Tambah bil berkala","到期会自动生成账目（不会重复生成）。":"Transaksi akan dijana secara automatik apabila tiba masanya (tidak akan dijana berulang).","🔮 现金流预测（下个月大概剩多少）":"🔮 Ramalan aliran tunai (anggaran baki bulan depan)","🐷 存钱目标":"🐷 Matlamat simpanan","目标，如：换手机":"Matlamat, cth: tukar telefon","目标金额 ¥":"Jumlah matlamat ¥","已存 ¥":"Telah disimpan ¥","截止":"Tarikh akhir","添加目标":"Tambah matlamat","🤝 借贷往来（待收 / 待还）":"🤝 Pinjaman (belum terima / belum bayar)","对方，如：小王":"Pihak lain, cth: Ali","我借出（待收）":"Saya beri pinjam (belum terima)","我借入（待还）":"Saya pinjam (belum bayar)","日期":"Tarikh","到期":"Tarikh matang","添加借贷":"Tambah pinjaman","📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）":"📊 Laporan & carta (trend / pecahan kategori / kalendar / tahunan / taburan aset)","趋势范围":"Julat trend","近 6 个月":"6 bulan terakhir","近 12 个月":"12 bulan terakhir","绿=收入，红=支出；分类占比和日历按上面选的月份":"Hijau = pendapatan, merah = perbelanjaan; pecahan kategori dan kalendar mengikut bulan yang dipilih di atas","支出分类占比":"Pecahan kategori perbelanjaan","账户资产分布":"Taburan aset akaun","记账日历（每天花了多少）":"Kalendar perbelanjaan (jumlah dibelanjakan setiap hari)","年度汇总":"Ringkasan tahunan","查看月份":"Bulan paparan","看全部":"Lihat semua","本月预算 ¥":"Bajet bulan ini ¥","如 5000":"Cth: 5000","保存预算":"Simpan bajet","自动分析":"Analisis automatik","账目明细":"Butiran transaksi","搜索商户 / 备注 / 标签":"Cari peniaga / nota / tag","全部":"Semua","只看收入":"Pendapatan sahaja","只看支出":"Perbelanjaan sahaja","只看转账":"Pindahan sahaja","全部分类":"Semua kategori","全部账户":"Semua akaun","从":"Dari","到":"Hingga","最小金额":"Jumlah minimum","最大金额":"Jumlah maksimum","标签":"Tag","只看待报销":"Menunggu tuntutan sahaja","清除筛选":"Kosongkan penapis","删除所选":"Padam yang dipilih","删除当前筛选结果":"Padam hasil penapisan semasa","说明":"Penerangan","分类（改了会记住）":"Kategori (perubahan akan diingati)","来源":"Sumber","金额":"Jumlah","操作":"Tindakan","还没有账目。":"Belum ada transaksi.","在上面输入一句话记账，或导入账单文件，或先载入示例数据。":"Masukkan satu ayat di atas untuk merekod, import fail penyata, atau muatkan data contoh dahulu.","数据只保存在这台设备里。换电脑前请先「备份账本」。":"Data hanya disimpan pada peranti ini. Sebelum bertukar komputer, sila \"Sandarkan buku akaun\" dahulu.","MIT 开源协议":"Lesen sumber terbuka MIT","退出软件":"Keluar daripada perisian","自动做账已退出，可以关闭这个页面了。":"Perakaunan Automatik telah ditutup; anda boleh menutup halaman ini sekarang.","餐饮":"Makanan & minuman","交通":"Pengangkutan","购物":"Membeli-belah","住房":"Perumahan","水电通讯":"Utiliti & komunikasi","医疗":"Perubatan","教育":"Pendidikan","娱乐":"Hiburan","人情往来":"Hadiah & sosial","办公经营":"Pejabat & perniagaan","转账还款":"Pindahan & bayaran balik","其他支出":"Perbelanjaan lain","工资":"Gaji","兼职副业":"Kerja sambilan & pendapatan sampingan","经营收入":"Pendapatan perniagaan","理财收益":"Pulangan pelaburan","红包转账":"Angpau & pindahan","退款":"Pemulangan wang","其他收入":"Pendapatan lain","个人账本":"Buku akaun peribadi","未分配":"Belum diperuntukkan","未命名":"Tanpa nama","手动":"Manual","示例":"Contoh","发票":"Invois","发票PDF":"Invois PDF","导入账目":"Transaksi yang diimport","没找到金额，试试这样写：午饭 35":"Jumlah tidak ditemui. Cuba tulis begini: Makan tengah hari 35","这笔好像已经记过了，没有重复添加":"Transaksi ini nampaknya sudah direkodkan; ia tidak ditambah semula.","已记：":"Telah direkodkan: ","导入完成：新增 ":"Import selesai: ditambah "," 笔":" transaksi","，跳过重复 ":", pendua dilangkau: ","，跳过无法识别/已关闭 ":", tidak dapat dikenal pasti/telah ditutup dilangkau: "," 行":" baris","；没认出：":"; tidak dikenali: ","（需要有「日期」和「金额」两列）":"(perlu ada dua lajur \"Tarikh\" dan \"Jumlah\")","请选择 PDF 发票文件":"Sila pilih fail PDF invois","：没识别出金额（可能是扫描件图片发票，需要 OCR 版）":": jumlah tidak dapat dikesan (mungkin invois imej imbasan; versi OCR diperlukan)","：发票号 ":": nombor invois "," 已入账，跳过":" telah direkodkan, dilangkau","：已入账，跳过":": telah direkodkan, dilangkau","（税额 ":"(amaun cukai "," 发票号 ":" nombor invois ","，已入账（":", telah direkodkan (","：读取失败":": gagal dibaca","发票识别完成：入账 ":"Pengecaman invois selesai: direkodkan "," 张":" invois","，重复跳过 ":", pendua dilangkau: ","，未识别 ":", tidak dikenali: ","发票包已下载，文件名已按日期_销售方_金额整理":"Pakej invois telah dimuat turun; nama fail telah disusun mengikut tarikh_penjual_jumlah","已载入 ":"Telah dimuatkan "," 笔示例数据":" transaksi contoh","示例数据已经载入过了":"Data contoh telah pun dimuatkan","账本是空的":"Buku akaun kosong","已下载 CSV，Excel / WPS / Numbers 都能打开":"CSV telah dimuat turun dan boleh dibuka dengan Excel / WPS / Numbers","在打印窗口里选「另存为 PDF」即可下载":"Dalam tetingkap cetakan, pilih \"Simpan sebagai PDF\" untuk memuat turun","账本是空的，先记账或导入账单":"Buku akaun kosong; rekodkan transaksi atau import penyata dahulu","Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表":"Buku akaun Excel telah dimuat turun: butiran + ringkasan bulanan/kategori + jadual akaun/bajet/matlamat","备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入":"Sandaran telah dimuat turun (termasuk semua buku akaun, akaun, bajet, matlamat dan lain-lain); gunakan \"Pulihkan sandaran\" untuk mengimport apabila bertukar komputer","恢复成功，当前账本共 ":"Pemulihan berjaya; buku akaun semasa mempunyai sejumlah ","这个备份文件读不了":"Fail sandaran ini tidak dapat dibaca","确定清空全部账目吗？建议先备份。":"Pasti mahu mengosongkan semua transaksi? Disyorkan membuat sandaran dahulu.","账本已清空":"Buku akaun telah dikosongkan","总预算已保存：每月 ":"Jumlah bajet telah disimpan: setiap bulan ","总预算已取消":"Jumlah bajet telah dibatalkan","拆分合计 ":"Jumlah pecahan "," 不等于总金额 ":" tidak sama dengan jumlah keseluruhan ","（拆分）":"(pecahan)","拆分":"Pecahan"," 人，自己那份）":" orang, bahagian saya)","AA分摊":"Perkongsian AA","AA同伴":"Rakan kongsi AA","新账本":"Buku akaun baharu","按这个节奏，下个月大概能剩下 ":"Pada kadar ini, bulan depan anda mungkin dapat menyimpan baki kira-kira ","，没问题。":", tiada masalah.","按这个节奏，下个月大概会超支 ":"Pada kadar ini, bulan depan anda mungkin terlebih belanja kira-kira ","，建议提前收一收大额支出。":", disyorkan mengurangkan perbelanjaan besar lebih awal."," 收入 ":" Pendapatan "," 支出 ":" Perbelanjaan ","收支趋势图":"Carta trend pendapatan & perbelanjaan","这个月还没有支出。":"Belum ada perbelanjaan bulan ini.","支出分类占比图":"Carta pecahan kategori perbelanjaan","总支出":"Jumlah perbelanjaan","周一":"Isnin","周二":"Selasa","周三":"Rabu","周四":"Khamis","周五":"Jumaat","周六":"Sabtu","周日":"Ahad","总资产":"Jumlah aset","总负债":"Jumlah liabiliti","净资产":"Nilai bersih","待收（别人欠我）":"Belum terima (orang lain berhutang dengan saya)","待还（我欠别人）":"Belum bayar (saya berhutang dengan orang lain)"," · 初始 ":" · Baki awal "," · 欠款 ":" · Hutang "," · 额度 ":" · Had "," · 还可用 ":" · Baki had tersedia "," · 每月 ":" · Bayaran balik pada "," 号还款":" haribulan setiap bulan","编辑":"Edit","删除":"Padam","还没有账户，在下面添加。":"Belum ada akaun; tambah di bawah.","删除账户「":"Padam akaun “","」？已有账目会保留，只是账户显示为未分配。":"”? Transaksi sedia ada akan dikekalkan, cuma akaun akan dipaparkan sebagai belum diperuntukkan.","账户已删除":"Akaun telah dipadam","账户还没有余额。":"Akaun belum mempunyai baki."," 预算 ":" Bajet ","超支 ":" terlebih belanja ","还剩 ":" masih berbaki ","已用 ":" telah digunakan ","还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。":"Belum ada bajet kategori. Contohnya, tetapkan bajet bulanan 1500 untuk \"Makanan & minuman\"; jika terlebih belanja, ia akan ditandakan merah sebagai peringatan.","分类预算已删除":"Bajet kategori telah dipadam","已暂停":"Telah dijeda"," · 下次 ":" · Seterusnya ","启用":"Aktifkan","暂停":"Jeda","还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。":"Belum ada bil berkala. Tambahkan perkara bulanan seperti sewa rumah, keahlian video dan gaji supaya anda tidak perlu merekodnya secara manual setiap bulan.","周期账单已删除（已生成的账目保留）":"Bil berkala telah dipadam (transaksi yang telah dijana dikekalkan)","接下来到期：":"Akan datang seterusnya:","近 3 个月平均：每月收入 ":"Purata 3 bulan terakhir: pendapatan bulanan ","，支出 ":", perbelanjaan ","（不含周期账单）。":"(tidak termasuk bil berkala).","周期账单折算每月：收入 ":"Bil berkala ditukar kepada jumlah bulanan: pendapatan ","预测下个月：收入约 ":"Ramalan bulan depan: pendapatan kira-kira ","，支出约 ":", perbelanjaan kira-kira "," · 截止 ":" · Tarikh akhir ","存入金额":"Jumlah simpanan","存入":"Simpan","🎉 已达成":"🎉 Telah dicapai","还差 ":"Masih kurang ","还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。":"Belum ada matlamat simpanan. Contohnya \"Tukar telefon 6000\" — simpan sedikit demi sedikit dan lihat bar kemajuan meningkat.","先填存入金额":"Masukkan jumlah simpanan dahulu","已存入 ":"Telah disimpan ","目标已删除":"Matlamat telah dipadam","待收":"Belum terima","待还":"Belum bayar","我借出 · 待收":"Saya beri pinjam · Belum terima","我借入 · 待还":"Saya pinjam · Belum bayar","已还清":"Telah dilunaskan"," · 到期 ":" · Tarikh matang ","标记已还清":"Tandakan sebagai telah dilunaskan","还没有借贷记录。":"Belum ada rekod pinjaman.","已标记还清":"Telah ditandakan sebagai dilunaskan","借贷记录已删除":"Rekod pinjaman telah dipadam","还没有自定义分类。":"Belum ada kategori tersuai.","分类已删除（已有账目保留原分类名）":"Kategori telah dipadam (transaksi sedia ada mengekalkan nama kategori asal)","记住的习惯：「":"Tabiat yang diingati: “","还没有自动规则。导入账单时按关键词自动分类。":"Belum ada peraturan automatik. Semasa mengimport penyata, kategori ditentukan secara automatik berdasarkan kata kunci.","规则已删除":"Peraturan telah dipadam","已忘掉这条习惯":"Tabiat ini telah dilupakan","年份":"Tahun","结余":"Baki","笔数":"Bilangan transaksi","还没有数据。":"Belum ada data.","先填金额":"Masukkan jumlah dahulu","账目已更新":"Transaksi telah dikemas kini","转出和转入不能是同一个账户":"Akaun sumber dan akaun penerima tidak boleh sama","转账已记，不计入收支":"Pindahan telah direkodkan dan tidak dikira sebagai pendapatan atau perbelanjaan","拆分格式不对，每行写：分类 金额":"Format pecahan tidak betul; tulis setiap baris sebagai: Kategori Jumlah","拆分账单":"Pecahan bil","已拆成 ":"Telah dipecahkan kepada "," 笔记好":" transaksi dan telah direkodkan","AA聚餐":"Makan bersama AA","AA 已记：自己那份 ":"AA telah direkodkan: bahagian saya ","，待收 ":", belum terima ","没记上，检查一下金额":"Tidak dapat direkodkan; semak jumlahnya","已复制一笔到今天":"Satu transaksi telah disalin ke hari ini","复制":"Salin","先填账户名":"Masukkan nama akaun dahulu","账户已更新":"Akaun telah dikemas kini","账户已添加":"Akaun telah ditambah","选分类并填每月预算":"Pilih kategori dan masukkan bajet bulanan","」每月预算 ":"” bajet bulanan ","先填分类名":"Masukkan nama kategori dahulu","这个分类已经有了":"Kategori ini sudah wujud","分类「":"Kategori “","」已添加":"” telah ditambah","填关键词并选分类":"Masukkan kata kunci dan pilih kategori","规则已添加":"Peraturan telah ditambah","，已更新 ":", telah dikemas kini "," 笔旧账":" transaksi lama","已按规则更新 ":"Telah dikemas kini mengikut peraturan: ","没有需要更新的账目":"Tiada transaksi yang perlu dikemas kini","填名称和金额":"Masukkan nama dan jumlah","周期账单已添加":"Bil berkala telah ditambah","，已自动生成 ":", telah dijana secara automatik "," 笔到期账目":" transaksi yang telah tiba masanya","填目标名和目标金额":"Masukkan nama matlamat dan jumlah matlamat","存钱目标已添加":"Matlamat simpanan telah ditambah","填对方和金额":"Masukkan pihak lain dan jumlah","借贷已记录":"Pinjaman telah direkodkan","先勾选要删除的账目":"Tandakan transaksi yang mahu dipadam dahulu","删除选中的 ":"Padam "," 笔账目？":" transaksi yang dipilih?","当前筛选结果是空的":"hasil penapisan semasa kosong","删除当前筛选出的全部 ":"Padam semua "," 笔账目？建议先备份。":" transaksi hasil penapisan semasa? Disyorkan membuat sandaran dahulu.","已删除 ":"Telah dipadam ","已切换到「":"Telah bertukar kepada “","」，共 ":"”, sejumlah ","新账本叫什么？比如：小店账本 / 公司账本":"Apakah nama buku akaun baharu? Contohnya: Buku akaun kedai kecil / Buku akaun syarikat","小店账本":"Buku akaun kedai kecil","账本「":"Buku akaun “","」已建好，数据和别的账本互不干扰":"” telah dibuat; datanya berasingan daripada buku akaun lain","至少保留一个账本":"Sekurang-kurangnya satu buku akaun mesti dikekalkan","删除账本「":"Padam buku akaun “","」和它里面的全部数据？建议先备份。":"” dan semua data di dalamnya? Disyorkan membuat sandaran dahulu.","账本已删除":"Buku akaun telah dipadam","输入当前 PIN 码取消密码锁：":"Masukkan kod PIN semasa untuk membuang kunci kata laluan:","密码锁已取消":"Kunci kata laluan telah dibuang","PIN 码不对":"Kod PIN salah","设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：":"Tetapkan kod PIN (sekurang-kurangnya 4 digit). Ini kunci privasi tempatan dan data tidak disulitkan dengan kuat; jika terlupa, anda hanya boleh mengosongkan data pelayar:","PIN 码至少 4 位":"Kod PIN mesti sekurang-kurangnya 4 digit","再输入一次确认：":"Masukkan sekali lagi untuk pengesahan:","两次输入不一样，没有设置":"Kedua-dua masukan tidak sama; kod PIN tidak ditetapkan","密码锁已设置，下次打开要输入 PIN 码":"Kunci kata laluan telah ditetapkan; kod PIN perlu dimasukkan apabila dibuka lain kali","日均支出":"Purata perbelanjaan harian","账目笔数":"Bilangan transaksi","待报销合计":"Jumlah menunggu tuntutan","这个月还没有支出记录。":"Belum ada rekod perbelanjaan bulan ini.","本月总预算 ":"Jumlah bajet bulan ini ","，已用 ":", telah digunakan ","，已超支 ":", terlebih belanja ","最大支出是「":"Perbelanjaan terbesar ialah “","，占支出的 ":", merangkumi ","储蓄率 ":"Kadar simpanan ","，不错，继续保持。":", bagus, teruskan.","，低于 20% 时建议看看大额支出。":", jika di bawah 20%, disyorkan menyemak perbelanjaan besar.","有一笔明显偏大的支出：":"Terdapat satu perbelanjaan yang jelas lebih besar:","，是平均每笔的 ":", iaitu "," 倍。":" kali ganda purata setiap transaksi.","花钱最多的地方是「":"Tempat perbelanjaan tertinggi ialah “","和上月比，支出":"Berbanding bulan lepas, perbelanjaan","多了 ":" meningkat sebanyak ","少了 ":" menurun sebanyak ","（上月 ":"(bulan lepas ","」分类预算超支 ":"” bajet kategori terlebih belanja sebanyak ","（预算 ":"(bajet ","」欠款 ":"” berhutang ","，每月 ":", bayaran balik pada "," 号还款，别忘了。":" haribulan setiap bulan; jangan lupa.","有 ":"Terdapat "," 笔还没分准类，在下面改一次分类，软件以后会自动记住。":" transaksi yang belum dikategorikan dengan tepat; tukar kategorinya sekali di bawah dan perisian akan mengingatinya pada masa akan datang.","记几笔账后，这里会自动生成分析。":"Selepas merekodkan beberapa transaksi, analisis akan dijana secara automatik di sini.","已记住：「":"Telah diingati: “","」以后都算「":"” akan sentiasa dikategorikan sebagai “","」（本次更新 ":"” (dikemas kini kali ini: ","已删除":"Telah dipadam","周期账单到期，已自动生成 ":"Bil berkala telah tiba masanya; telah dijana secara automatik "," 笔账目":" transaksi","发票号码":"Nombor invois","税额":"Amaun cukai","是":"Ya","合计":"Jumlah keseluruhan","月份":"Bulan","收支":"Pendapatan & perbelanjaan","占同类比例":"Peratusan dalam kategori yang sama","月度汇总":"Ringkasan bulanan","分类汇总":"Ringkasan kategori","类型":"Jenis","初始余额":"Baki awal","当前余额":"Baki semasa","信用卡额度":"Had kad kredit","还款日":"Hari bayaran balik","资产合计":"Jumlah aset","负债合计":"Jumlah liabiliti","分类预算":"Bajet kategori","本月已用":"Telah digunakan bulan ini","剩余":"Baki","存钱目标":"Matlamat simpanan","目标":"Matlamat","还差":"Masih kurang","截止日期":"Tarikh akhir","进度":"Kemajuan","自动做账-账本":"Perakaunan Automatik-Buku Akaun","自动做账-备份":"Perakaunan Automatik-Sandaran","整理后的发票包":"Pakej invois tersusun","语言":"Bahasa","周期账单":"Bil berkala"},"fr":{"自动做账":"Comptabilité automatique","开源本地版":"Version locale open source","本地运行 · 账本不上传 · 断网可用":"Fonctionne en local · vos livres ne sont pas téléversés · utilisable hors ligne","账本":"Livre","＋ 新建账本":"＋ Nouveau livre","删除当前账本":"Supprimer le livre actuel","🙈 隐藏金额":"🙈 Masquer les montants","👀 显示金额":"👀 Afficher les montants","🌙 深色模式":"🌙 Mode sombre","☀️ 浅色模式":"☀️ Mode clair","🔐 设置密码锁":"🔐 Définir un code de verrouillage","🔐 取消密码锁":"🔐 Retirer le verrouillage","🔐 请输入密码":"🔐 Saisissez votre code","本地防窥锁，数据没有加密，别把密码忘了。":"Verrou local anti-regard indiscret ; les données ne sont pas chiffrées, n'oubliez pas votre code.","PIN 码":"Code PIN","解锁":"Déverrouiller","已解锁":"Déverrouillé","PIN 码不对，再试一次。":"Code PIN incorrect, réessayez.","一句话记账":"Saisie en une phrase","例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500":"Ex. : déjeuner 35　/　taxi hier 28　/　salaire reçu 8000　/　loyer 2500","记上":"Enregistrer","自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。":"Le montant, le type (revenu/dépense) et la catégorie sont détectés automatiquement. Vous pouvez aussi déposer ci-dessous des relevés exportés depuis WeChat, Alipay ou votre banque : import, déduplication et classement automatiques.","✏️ 记一笔（完整表单）":"✏️ Nouvelle opération (formulaire complet)","✏️ 编辑账目":"✏️ Modifier l'opération","支出":"Dépense","收入":"Revenu","转账 / 还款":"Virement / remboursement","转账":"Virement","金额 ¥":"Montant ¥","说明，如：午饭 / 房租 / 工资":"Description, ex. : déjeuner / loyer / salaire","分类":"Catégorie","账户":"Compte","转入账户":"Compte de destination","标签，逗号分隔，如：出差,公司":"Étiquettes, séparées par des virgules, ex. : déplacement,entreprise","备注":"Note","待报销":"À rembourser","拆分到多个分类":"Répartir entre plusieurs catégories","AA 分摊（金额填总金额）":"Partage AA (saisissez le montant total)","共":"pour","人":"personnes","记一笔待收（别人欠我的）":"Enregistrer une créance (on me doit de l'argent)","每行一个分类和金额，合计要等于上面的总金额，例如：":"Une catégorie et un montant par ligne ; le total doit égaler le montant ci-dessus, par exemple :","餐饮 120":"Alimentation 120","交通 30":"Transport 30","保存这笔":"Enregistrer cette opération","保存修改":"Enregistrer les modifications","取消编辑":"Annuler la modification","导入账单（自动做账）":"Importer un relevé (comptabilité automatique)","📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件":"📄 Déposez vos fichiers de relevés ici (plusieurs à la fois), ou cliquez pour les choisir","支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本":"Prend en charge les CSV et Excel (.xlsx) de WeChat Pay / Alipay / relevés bancaires, les formats financiers courants OFX / QIF, ainsi que les livres exportés par ce logiciel","🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择":"🧾 Déposez vos factures électroniques PDF ici (sélection multiple), ou cliquez pour les choisir","自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重":"Détection automatique de la date d'émission, du total TTC, de la taxe, du vendeur et du numéro de facture ; comptabilisation automatique et déduplication par numéro de facture","⬇ 下载整理后的发票包（按日期_销售方_金额重命名）":"⬇ Télécharger le lot de factures organisé (renommées date_vendeur_montant)","载入示例数据看看效果":"Charger des données d'exemple pour voir le résultat","⬇ 下载 Excel 账本（.xlsx）":"⬇ Télécharger le livre Excel (.xlsx)","下载 CSV":"Télécharger le CSV","下载 PDF 报表":"Télécharger le rapport PDF","备份账本":"Sauvegarder le livre","恢复备份":"Restaurer une sauvegarde","清空当前账本账目":"Effacer les opérations du livre actuel","💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）":"💳 Comptes et actifs (espèces / carte bancaire / Alipay / WeChat / carte de crédit / investissements)","账户名，如：招商银行卡":"Nom du compte, ex. : carte China Merchants Bank","现金":"Espèces","银行卡":"Carte bancaire","支付宝":"Alipay","微信":"WeChat","信用卡":"Carte de crédit","投资":"Investissements","其他":"Autre","初始余额 ¥":"Solde initial ¥","信用卡额度 ¥":"Plafond de la carte de crédit ¥","还款日(几号)":"Jour de remboursement (jour du mois)","添加账户":"Ajouter le compte","保存账户":"Enregistrer le compte","信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。":"Pour une carte de crédit, saisissez un solde initial négatif si vous devez déjà de l'argent, par ex. -2000 pour une dette de 2000. Pour les virements et remboursements, choisissez « Virement / remboursement » dans le formulaire ci-dessus : ils ne seront pas comptés dans les revenus et dépenses.","🎯 分类预算（信封预算）":"🎯 Budgets par catégorie (budget par enveloppes)","每月预算 ¥":"Budget mensuel ¥","设置":"Définir","🏷️ 自定义分类与自动规则":"🏷️ Catégories personnalisées et règles automatiques","新分类名，如：宠物":"Nom de la nouvelle catégorie, ex. : animaux","支出分类":"Catégorie de dépense","收入分类":"Catégorie de revenu","添加分类":"Ajouter la catégorie","关键词，如：星巴克":"Mot-clé, ex. : Starbucks","添加规则":"Ajouter la règle","应用到已有账目":"Appliquer aux opérations existantes","规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。":"Les règles et les habitudes mémorisées lorsque vous changez une catégorie servent à classer automatiquement les relevés importés.","🔁 周期账单 / 订阅（房租、会员、工资…）":"🔁 Opérations récurrentes / abonnements (loyer, abonnements, salaire…)","名称，如：房租":"Nom, ex. : loyer","每月":"Chaque mois","每周":"Chaque semaine","每年":"Chaque année","下次日期":"Prochaine date","添加周期账单":"Ajouter l'opération récurrente","到期会自动生成账目（不会重复生成）。":"Les opérations sont générées automatiquement à l'échéance (sans doublons).","🔮 现金流预测（下个月大概剩多少）":"🔮 Prévision de trésorerie (combien il restera environ le mois prochain)","🐷 存钱目标":"🐷 Objectifs d'épargne","目标，如：换手机":"Objectif, ex. : nouveau téléphone","目标金额 ¥":"Montant de l'objectif ¥","已存 ¥":"Déjà épargné ¥","截止":"Échéance","添加目标":"Ajouter l'objectif","🤝 借贷往来（待收 / 待还）":"🤝 Prêts et emprunts (à recevoir / à rembourser)","对方，如：小王":"Personne, ex. : Xiao Wang","我借出（待收）":"J'ai prêté (à recevoir)","我借入（待还）":"J'ai emprunté (à rembourser)","日期":"Date","到期":"Échéance","添加借贷":"Ajouter le prêt/emprunt","📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）":"📊 Rapports et graphiques (tendance / répartition par catégorie / calendrier / année / répartition des actifs)","趋势范围":"Période de la tendance","近 6 个月":"6 derniers mois","近 12 个月":"12 derniers mois","绿=收入，红=支出；分类占比和日历按上面选的月份":"Vert = revenus, rouge = dépenses ; la répartition par catégorie et le calendrier suivent le mois sélectionné ci-dessus","支出分类占比":"Répartition des dépenses par catégorie","账户资产分布":"Répartition des actifs par compte","记账日历（每天花了多少）":"Calendrier des dépenses (montant dépensé chaque jour)","年度汇总":"Récapitulatif annuel","查看月份":"Mois affiché","看全部":"Tout afficher","本月预算 ¥":"Budget du mois ¥","如 5000":"ex. 5000","保存预算":"Enregistrer le budget","自动分析":"Analyse automatique","账目明细":"Détail des opérations","搜索商户 / 备注 / 标签":"Rechercher un commerçant / une note / une étiquette","全部":"Tout","只看收入":"Revenus uniquement","只看支出":"Dépenses uniquement","只看转账":"Virements uniquement","全部分类":"Toutes les catégories","全部账户":"Tous les comptes","从":"Du","到":"au","最小金额":"Montant minimum","最大金额":"Montant maximum","标签":"Étiquette","只看待报销":"À rembourser uniquement","清除筛选":"Effacer les filtres","删除所选":"Supprimer la sélection","删除当前筛选结果":"Supprimer les résultats filtrés","说明":"Description","分类（改了会记住）":"Catégorie (le changement sera mémorisé)","来源":"Source","金额":"Montant","操作":"Actions","还没有账目。":"Aucune opération pour le moment.","在上面输入一句话记账，或导入账单文件，或先载入示例数据。":"Saisissez une phrase ci-dessus, importez un relevé, ou chargez d'abord les données d'exemple.","数据只保存在这台设备里。换电脑前请先「备份账本」。":"Les données restent uniquement sur cet appareil. Avant de changer d'ordinateur, pensez à « Sauvegarder le livre ».","MIT 开源协议":"Licence open source MIT","退出软件":"Quitter le logiciel","自动做账已退出，可以关闭这个页面了。":"Comptabilité automatique est fermée, vous pouvez fermer cette page.","餐饮":"Alimentation","交通":"Transport","购物":"Achats","住房":"Logement","水电通讯":"Eau, électricité et télécoms","医疗":"Santé","教育":"Éducation","娱乐":"Loisirs","人情往来":"Cadeaux et obligations sociales","办公经营":"Bureau et activité professionnelle","转账还款":"Virements et remboursements","其他支出":"Autres dépenses","工资":"Salaire","兼职副业":"Activité complémentaire","经营收入":"Revenus d'activité","理财收益":"Rendements de placements","红包转账":"Cadeaux en argent et virements","退款":"Remboursements","其他收入":"Autres revenus","个人账本":"Livre personnel","未分配":"Non attribué","未命名":"Sans nom","手动":"Saisie manuelle","示例":"Exemple","发票":"Facture","发票PDF":"Facture PDF","导入账目":"Opération importée","没找到金额，试试这样写：午饭 35":"Aucun montant trouvé, essayez ainsi : déjeuner 35","这笔好像已经记过了，没有重复添加":"Cette opération semble déjà enregistrée ; elle n'a pas été ajoutée en double","已记：":"Enregistré : ","导入完成：新增 ":"Import terminé : ajout de "," 笔":" opérations","，跳过重复 ":", doublons ignorés : ","，跳过无法识别/已关闭 ":", lignes illisibles/fermées ignorées : "," 行":" lignes","；没认出：":" ; non reconnus : ","（需要有「日期」和「金额」两列）":" (les colonnes « Date » et « Montant » sont requises)","请选择 PDF 发票文件":"Veuillez choisir des factures PDF","：没识别出金额（可能是扫描件图片发票，需要 OCR 版）":" : aucun montant détecté (il s'agit peut-être d'une facture scannée en image, qui nécessite la version OCR)","：发票号 ":" : facture n° "," 已入账，跳过":" déjà comptabilisée, ignorée","：已入账，跳过":" : déjà comptabilisée, ignorée","（税额 ":" (taxe : "," 发票号 ":", facture n° ","，已入账（":", comptabilisée (","：读取失败":" : échec de lecture","发票识别完成：入账 ":"Analyse des factures terminée : "," 张":" factures comptabilisées","，重复跳过 ":", doublons ignorés : ","，未识别 ":", non reconnues : ","发票包已下载，文件名已按日期_销售方_金额整理":"Lot de factures téléchargé ; les fichiers ont été renommés selon date_vendeur_montant","已载入 ":"Chargement de "," 笔示例数据":" opérations d'exemple","示例数据已经载入过了":"Les données d'exemple sont déjà chargées","账本是空的":"Le livre est vide","已下载 CSV，Excel / WPS / Numbers 都能打开":"CSV téléchargé ; il s'ouvre dans Excel / WPS / Numbers","在打印窗口里选「另存为 PDF」即可下载":"Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » pour le télécharger","账本是空的，先记账或导入账单":"Le livre est vide : saisissez d'abord des opérations ou importez un relevé","Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表":"Livre Excel téléchargé : détail + récapitulatifs mensuels/par catégorie + tableaux comptes/budgets/objectifs","备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入":"Sauvegarde téléchargée (tous les livres, comptes, budgets, objectifs, etc.) ; sur un autre ordinateur, importez-la avec « Restaurer une sauvegarde »","恢复成功，当前账本共 ":"Restauration réussie ; le livre actuel contient ","这个备份文件读不了":"Ce fichier de sauvegarde est illisible","确定清空全部账目吗？建议先备份。":"Effacer toutes les opérations ? Il est conseillé de faire d'abord une sauvegarde.","账本已清空":"Livre effacé","总预算已保存：每月 ":"Budget total mensuel enregistré : ","总预算已取消":"Budget total supprimé","拆分合计 ":"Total de la répartition : "," 不等于总金额 ":" ne correspond pas au montant total ","（拆分）":" (répartition)","拆分":"Répartition"," 人，自己那份）":" personnes, ma part)","AA分摊":"Partage AA","AA同伴":"Participant AA","新账本":"Nouveau livre","按这个节奏，下个月大概能剩下 ":"À ce rythme, il devrait rester environ ","，没问题。":" le mois prochain, tout va bien.","按这个节奏，下个月大概会超支 ":"À ce rythme, le mois prochain devrait dépasser le budget d'environ ","，建议提前收一收大额支出。":" ; pensez à réduire à l'avance les grosses dépenses."," 收入 ":" revenus "," 支出 ":" dépenses ","收支趋势图":"Graphique de tendance revenus/dépenses","这个月还没有支出。":"Aucune dépense ce mois-ci.","支出分类占比图":"Graphique de répartition des dépenses par catégorie","总支出":"Dépenses totales","周一":"lun.","周二":"mar.","周三":"mer.","周四":"jeu.","周五":"ven.","周六":"sam.","周日":"dim.","总资产":"Actif total","总负债":"Passif total","净资产":"Patrimoine net","待收（别人欠我）":"À recevoir (on me doit)","待还（我欠别人）":"À rembourser (je dois)"," · 初始 ":" · initial : "," · 欠款 ":" · dette : "," · 额度 ":" · plafond : "," · 还可用 ":" · encore disponible : "," · 每月 ":" · remboursement le "," 号还款":" de chaque mois","编辑":"Modifier","删除":"Supprimer","还没有账户，在下面添加。":"Aucun compte pour le moment ; ajoutez-en un ci-dessous.","删除账户「":"Supprimer le compte «","」？已有账目会保留，只是账户显示为未分配。":" » ? Les opérations existantes seront conservées, mais leur compte s'affichera comme non attribué.","账户已删除":"Compte supprimé","账户还没有余额。":"Les comptes n'ont encore aucun solde."," 预算 ":" budget ","超支 ":"dépassé de ","还剩 ":"reste ","已用 ":"déjà dépensé ","还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。":"Aucun budget par catégorie pour le moment. Par exemple, fixez 1500 par mois pour « Alimentation » : les dépassements seront signalés en rouge.","分类预算已删除":"Budget de catégorie supprimé","已暂停":"En pause"," · 下次 ":" · prochaine échéance : ","启用":"Activer","暂停":"Mettre en pause","还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。":"Aucune opération récurrente pour le moment. Ajoutez le loyer, les abonnements vidéo, le salaire et autres montants mensuels pour ne plus avoir à les saisir chaque mois.","周期账单已删除（已生成的账目保留）":"Opération récurrente supprimée (les opérations déjà générées sont conservées)","接下来到期：":"Prochaines échéances :","近 3 个月平均：每月收入 ":"Moyenne des 3 derniers mois : revenus mensuels ","，支出 ":", dépenses ","（不含周期账单）。":" (hors opérations récurrentes).","周期账单折算每月：收入 ":"Opérations récurrentes ramenées au mois : revenus ","预测下个月：收入约 ":"Prévision pour le mois prochain : revenus d'environ ","，支出约 ":", dépenses d'environ "," · 截止 ":" · échéance : ","存入金额":"Montant à verser","存入":"Verser","🎉 已达成":"🎉 Objectif atteint","还差 ":"Il manque encore ","还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。":"Aucun objectif d'épargne pour le moment. Par exemple « nouveau téléphone 6000 » : versez un peu à chaque fois et regardez la barre de progression avancer.","先填存入金额":"Saisissez d'abord le montant à verser","已存入 ":"Versement enregistré : ","目标已删除":"Objectif supprimé","待收":"À recevoir","待还":"À rembourser","我借出 · 待收":"Prêté · à recevoir","我借入 · 待还":"Emprunté · à rembourser","已还清":"Remboursé"," · 到期 ":" · échéance : ","标记已还清":"Marquer comme remboursé","还没有借贷记录。":"Aucun prêt ni emprunt enregistré.","已标记还清":"Marqué comme remboursé","借贷记录已删除":"Enregistrement de prêt/emprunt supprimé","还没有自定义分类。":"Aucune catégorie personnalisée pour le moment.","分类已删除（已有账目保留原分类名）":"Catégorie supprimée (les opérations existantes conservent l'ancien nom de catégorie)","记住的习惯：「":"Habitude mémorisée : «","还没有自动规则。导入账单时按关键词自动分类。":"Aucune règle automatique pour le moment. Lors de l'import d'un relevé, les mots-clés servent à classer automatiquement.","规则已删除":"Règle supprimée","已忘掉这条习惯":"Cette habitude a été oubliée","年份":"Année","结余":"Solde","笔数":"Nombre d'opérations","还没有数据。":"Aucune donnée pour le moment.","先填金额":"Saisissez d'abord le montant","账目已更新":"Opération mise à jour","转出和转入不能是同一个账户":"Le compte de départ et le compte de destination ne peuvent pas être identiques","转账已记，不计入收支":"Virement enregistré ; il n'est pas compté dans les revenus et dépenses","拆分格式不对，每行写：分类 金额":"Format de répartition incorrect ; écrivez une ligne par catégorie : catégorie montant","拆分账单":"Dépense répartie","已拆成 ":"Réparti en "," 笔记好":" opérations, c'est enregistré","AA聚餐":"Repas partagé AA","AA 已记：自己那份 ":"AA enregistré : ma part ","，待收 ":", à recevoir ","没记上，检查一下金额":"Non enregistré, vérifiez le montant","已复制一笔到今天":"Une copie a été ajoutée à la date d'aujourd'hui","复制":"Dupliquer","先填账户名":"Saisissez d'abord le nom du compte","账户已更新":"Compte mis à jour","账户已添加":"Compte ajouté","选分类并填每月预算":"Choisissez une catégorie et saisissez le budget mensuel","」每月预算 ":" » : budget mensuel ","先填分类名":"Saisissez d'abord le nom de la catégorie","这个分类已经有了":"Cette catégorie existe déjà","分类「":"Catégorie «","」已添加":" » ajoutée","填关键词并选分类":"Saisissez un mot-clé et choisissez une catégorie","规则已添加":"Règle ajoutée","，已更新 ":", mise à jour de "," 笔旧账":" anciennes opérations","已按规则更新 ":"Mise à jour selon les règles : ","没有需要更新的账目":"Aucune opération à mettre à jour","填名称和金额":"Saisissez le nom et le montant","周期账单已添加":"Opération récurrente ajoutée","，已自动生成 ":", génération automatique de "," 笔到期账目":" opérations arrivées à échéance","填目标名和目标金额":"Saisissez le nom de l'objectif et son montant","存钱目标已添加":"Objectif d'épargne ajouté","填对方和金额":"Saisissez la personne et le montant","借贷已记录":"Prêt/emprunt enregistré","先勾选要删除的账目":"Cochez d'abord les opérations à supprimer","删除选中的 ":"Supprimer les "," 笔账目？":" opérations sélectionnées ?","当前筛选结果是空的":"Le filtre actuel ne donne aucun résultat","删除当前筛选出的全部 ":"Supprimer la totalité des "," 笔账目？建议先备份。":" opérations filtrées ? Il est conseillé de faire d'abord une sauvegarde.","已删除 ":"Suppression de ","已切换到「":"Passage au livre «","」，共 ":" », soit ","新账本叫什么？比如：小店账本 / 公司账本":"Comment s'appellera le nouveau livre ? Par exemple : livre de la boutique / livre de l'entreprise","小店账本":"Livre de la boutique","账本「":"Le livre «","」已建好，数据和别的账本互不干扰":" » est créé ; ses données sont indépendantes de celles des autres livres","至少保留一个账本":"Conservez au moins un livre","删除账本「":"Supprimer le livre «","」和它里面的全部数据？建议先备份。":" » et toutes ses données ? Il est conseillé de faire d'abord une sauvegarde.","账本已删除":"Livre supprimé","输入当前 PIN 码取消密码锁：":"Saisissez le code PIN actuel pour retirer le verrouillage :","密码锁已取消":"Verrouillage retiré","PIN 码不对":"Code PIN incorrect","设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：":"Définissez un code PIN (au moins 4 chiffres). C'est un verrou local anti-regard indiscret, sans chiffrement fort des données ; si vous l'oubliez, il faudra effacer les données du navigateur :","PIN 码至少 4 位":"Le code PIN doit comporter au moins 4 chiffres","再输入一次确认：":"Saisissez-le à nouveau pour confirmer :","两次输入不一样，没有设置":"Les deux saisies diffèrent ; rien n'a été défini","密码锁已设置，下次打开要输入 PIN 码":"Verrouillage défini ; le code PIN sera demandé à la prochaine ouverture","日均支出":"Dépense quotidienne moyenne","账目笔数":"Nombre d'opérations","待报销合计":"Total à rembourser","这个月还没有支出记录。":"Aucune dépense enregistrée ce mois-ci.","本月总预算 ":"Budget total du mois : ","，已用 ":", déjà dépensé : ","，已超支 ":", dépassement : ","最大支出是「":"La plus grosse dépense est «","，占支出的 ":", part des dépenses : ","储蓄率 ":"Taux d'épargne : ","，不错，继续保持。":", c'est bien, continuez ainsi.","，低于 20% 时建议看看大额支出。":" ; en dessous de 20 %, il vaut mieux examiner les grosses dépenses.","有一笔明显偏大的支出：":"Une dépense est nettement plus élevée que les autres : ","，是平均每笔的 ":", soit "," 倍。":" fois la moyenne par opération.","花钱最多的地方是「":"Le poste où vous dépensez le plus est «","和上月比，支出":"Par rapport au mois dernier, les dépenses ont ","多了 ":"augmenté de ","少了 ":"diminué de ","（上月 ":" (mois dernier : ","」分类预算超支 ":" » : budget de catégorie dépassé de ","（预算 ":" (budget : ","」欠款 ":" » : dette de ","，每月 ":", remboursement le "," 号还款，别忘了。":" de chaque mois, n'oubliez pas.","有 ":"Il y a "," 笔还没分准类，在下面改一次分类，软件以后会自动记住。":" opérations encore mal classées ; corrigez leur catégorie ci-dessous une fois, le logiciel s'en souviendra ensuite.","记几笔账后，这里会自动生成分析。":"Après quelques opérations, l'analyse se générera automatiquement ici.","已记住：「":"Mémorisé : «","」以后都算「":" » sera désormais classé dans «","」（本次更新 ":" » (mise à jour de ","已删除":"Supprimé","周期账单到期，已自动生成 ":"Opération récurrente arrivée à échéance : génération automatique de "," 笔账目":" opérations","发票号码":"Numéro de facture","税额":"Taxe","是":"Oui","合计":"Total","月份":"Mois","收支":"Revenus et dépenses","占同类比例":"Part dans sa catégorie","月度汇总":"Récapitulatif mensuel","分类汇总":"Récapitulatif par catégorie","类型":"Type","初始余额":"Solde initial","当前余额":"Solde actuel","信用卡额度":"Plafond de la carte de crédit","还款日":"Jour de remboursement","资产合计":"Total de l'actif","负债合计":"Total du passif","分类预算":"Budget par catégorie","本月已用":"Dépensé ce mois-ci","剩余":"Reste","存钱目标":"Objectifs d'épargne","目标":"Objectif","还差":"Il manque encore","截止日期":"Date d'échéance","进度":"Progression","自动做账-账本":"Comptabilité automatique - livre","自动做账-备份":"Comptabilité automatique - sauvegarde","整理后的发票包":"Lot de factures organisé","语言":"Langue","周期账单":"Opérations récurrentes"},"ja":{"自动做账":"自動家計簿","开源本地版":"オープンソース・ローカル版","本地运行 · 账本不上传 · 断网可用":"ローカルで動作 · 帳簿はアップロードされません · オフライン対応","账本":"帳簿","＋ 新建账本":"＋ 新しい帳簿","删除当前账本":"現在の帳簿を削除","🙈 隐藏金额":"🙈 金額を隠す","👀 显示金额":"👀 金額を表示","🌙 深色模式":"🌙 ダークモード","☀️ 浅色模式":"☀️ ライトモード","🔐 设置密码锁":"🔐 パスワードロックを設定","🔐 取消密码锁":"🔐 パスワードロックを解除","🔐 请输入密码":"🔐 パスワードを入力してください","本地防窥锁，数据没有加密，别把密码忘了。":"ローカルののぞき見防止ロックです。データは暗号化されていません。パスワードを忘れないでください。","PIN 码":"PINコード","解锁":"ロック解除","已解锁":"ロック解除済み","PIN 码不对，再试一次。":"PINコードが違います。もう一度お試しください。","一句话记账":"ひとことで記録","例如：午饭 35　/　昨天打车 28　/　工资到账 8000　/　房租 2500":"例：昼食 35　/　昨日のタクシー 28　/　給料入金 8000　/　家賃 2500","记上":"記録する","自动识别金额、收入/支出和分类。也可以直接把微信、支付宝、银行导出的账单文件拖到下面，自动导入、去重、分类。":"金額、収入／支出、カテゴリを自動で判定します。WeChat、Alipay、銀行から書き出した明細ファイルを下にドラッグすれば、自動でインポート・重複除去・分類します。","✏️ 记一笔（完整表单）":"✏️ 取引を追加（詳細フォーム）","✏️ 编辑账目":"✏️ 取引を編集","支出":"支出","收入":"収入","转账 / 还款":"振替 / 返済","转账":"振替","金额 ¥":"金額 ¥","说明，如：午饭 / 房租 / 工资":"内容（例：昼食 / 家賃 / 給与）","分类":"カテゴリ","账户":"口座","转入账户":"振替先口座","标签，逗号分隔，如：出差,公司":"タグ（カンマ区切り。例：出張,会社）","备注":"メモ","待报销":"経費精算待ち","拆分到多个分类":"複数カテゴリに分割","AA 分摊（金额填总金额）":"AA割り勘（金額には合計を入力）","共":"合計","人":"人","记一笔待收（别人欠我的）":"受取予定として記録（相手の借り）","每行一个分类和金额，合计要等于上面的总金额，例如：":"1行に1カテゴリと金額を入力してください。合計は上の総額と一致させてください。例：","餐饮 120":"食費 120","交通 30":"交通費 30","保存这笔":"この取引を保存","保存修改":"変更を保存","取消编辑":"編集をキャンセル","导入账单（自动做账）":"明細をインポート（自動仕訳）","📄 把账单文件拖到这里（可以一次拖多个），或点击选择文件":"📄 明細ファイルをここにドラッグ（複数可）、またはクリックしてファイルを選択","支持微信支付 / 支付宝 / 银行流水的 CSV、Excel（.xlsx），以及通用财务格式 OFX / QIF，也支持本软件导出的账本":"WeChat Pay / Alipay / 銀行明細のCSV、Excel（.xlsx）、汎用財務フォーマットのOFX / QIFに対応。本アプリで書き出した帳簿も読み込めます","🧾 把电子发票 PDF 拖到这里（可多选批量），或点击选择":"🧾 電子請求書PDFをここにドラッグ（複数選択・一括可）、またはクリックして選択","自动识别开票日期、价税合计、税额、销售方、发票号码，自动入账并按发票号去重":"発行日、税込合計、税額、販売者、請求書番号を自動で読み取り、自動登録して請求書番号で重複を除去します","⬇ 下载整理后的发票包（按日期_销售方_金额重命名）":"⬇ 整理済み請求書パックをダウンロード（日付_販売者_金額でリネーム）","载入示例数据看看效果":"サンプルデータを読み込んで試す","⬇ 下载 Excel 账本（.xlsx）":"⬇ Excel帳簿をダウンロード（.xlsx）","下载 CSV":"CSVをダウンロード","下载 PDF 报表":"PDFレポートをダウンロード","备份账本":"帳簿をバックアップ","恢复备份":"バックアップを復元","清空当前账本账目":"現在の帳簿の取引をすべて削除","💳 账户与资产（现金 / 银行卡 / 支付宝 / 微信 / 信用卡 / 投资）":"💳 口座と資産（現金 / 銀行口座 / Alipay / WeChat / クレジットカード / 投資）","账户名，如：招商银行卡":"口座名（例：みずほ銀行）","现金":"現金","银行卡":"銀行口座","支付宝":"Alipay","微信":"WeChat","信用卡":"クレジットカード","投资":"投資","其他":"その他","初始余额 ¥":"初期残高 ¥","信用卡额度 ¥":"クレジットカード利用限度額 ¥","还款日(几号)":"返済日（何日）","添加账户":"口座を追加","保存账户":"口座を保存","信用卡初始余额填负数表示已欠款，如欠 2000 填 -2000。转账和还款请用上面表单选「转账 / 还款」，不会算进收支。":"クレジットカードの初期残高にマイナスを入力すると借入残高を表します（例：2000の借入なら -2000）。振替と返済は上のフォームで「振替 / 返済」を選んでください。収支には含まれません。","🎯 分类预算（信封预算）":"🎯 カテゴリ予算（封筒予算）","每月预算 ¥":"月額予算 ¥","设置":"設定","🏷️ 自定义分类与自动规则":"🏷️ カスタムカテゴリと自動ルール","新分类名，如：宠物":"新しいカテゴリ名（例：ペット）","支出分类":"支出カテゴリ","收入分类":"収入カテゴリ","添加分类":"カテゴリを追加","关键词，如：星巴克":"キーワード（例：スターバックス）","添加规则":"ルールを追加","应用到已有账目":"既存の取引に適用","规则和你改分类时软件记住的习惯，都会在导入账单时自动分类。":"ルールと、カテゴリ変更時にアプリが覚えた習慣は、明細のインポート時に自動分類に使われます。","🔁 周期账单 / 订阅（房租、会员、工资…）":"🔁 定期支払い / サブスクリプション（家賃、会員費、給与…）","名称，如：房租":"名前（例：家賃）","每月":"毎月","每周":"毎週","每年":"毎年","下次日期":"次回日付","添加周期账单":"定期支払いを追加","到期会自动生成账目（不会重复生成）。":"期限が来ると取引を自動生成します（重複生成はしません）。","🔮 现金流预测（下个月大概剩多少）":"🔮 キャッシュフロー予測（来月いくら残るか）","🐷 存钱目标":"🐷 貯蓄目標","目标，如：换手机":"目標（例：スマホ買い替え）","目标金额 ¥":"目標金額 ¥","已存 ¥":"積立済み ¥","截止":"期限","添加目标":"目標を追加","🤝 借贷往来（待收 / 待还）":"🤝 貸し借り（受取予定 / 返済予定）","对方，如：小王":"相手（例：田中さん）","我借出（待收）":"貸した（受取予定）","我借入（待还）":"借りた（返済予定）","日期":"日付","到期":"期限","添加借贷":"貸し借りを追加","📊 报表图表（趋势 / 分类占比 / 日历 / 年度 / 资产分布）":"📊 レポート・グラフ（推移 / カテゴリ割合 / カレンダー / 年間 / 資産構成）","趋势范围":"推移の期間","近 6 个月":"直近6か月","近 12 个月":"直近12か月","绿=收入，红=支出；分类占比和日历按上面选的月份":"緑＝収入、赤＝支出。カテゴリ割合とカレンダーは上で選んだ月で表示します","支出分类占比":"支出カテゴリの割合","账户资产分布":"口座資産の構成","记账日历（每天花了多少）":"家計簿カレンダー（1日ごとの支出）","年度汇总":"年間集計","查看月份":"表示する月","看全部":"すべて表示","本月预算 ¥":"今月の予算 ¥","如 5000":"例：5000","保存预算":"予算を保存","自动分析":"自動分析","账目明细":"取引明細","搜索商户 / 备注 / 标签":"店舗 / メモ / タグを検索","全部":"すべて","只看收入":"収入のみ","只看支出":"支出のみ","只看转账":"振替のみ","全部分类":"全カテゴリ","全部账户":"全口座","从":"開始","到":"終了","最小金额":"最小金額","最大金额":"最大金額","标签":"タグ","只看待报销":"経費精算待ちのみ","清除筛选":"絞り込みをクリア","删除所选":"選択したものを削除","删除当前筛选结果":"現在の絞り込み結果を削除","说明":"内容","分类（改了会记住）":"カテゴリ（変更すると覚えます）","来源":"ソース","金额":"金額","操作":"操作","还没有账目。":"取引はまだありません。","在上面输入一句话记账，或导入账单文件，或先载入示例数据。":"上でひとことで記録するか、明細ファイルをインポートするか、まずサンプルデータを読み込んでください。","数据只保存在这台设备里。换电脑前请先「备份账本」。":"データはこのデバイス内だけに保存されます。パソコンを替える前に「帳簿をバックアップ」してください。","MIT 开源协议":"MITオープンソースライセンス","退出软件":"アプリを終了","自动做账已退出，可以关闭这个页面了。":"自動家計簿を終了しました。このページを閉じてください。","餐饮":"食費","交通":"交通費","购物":"買い物","住房":"住居費","水电通讯":"水道光熱・通信費","医疗":"医療費","教育":"教育費","娱乐":"娯楽費","人情往来":"交際費","办公经营":"事業経費","转账还款":"振替・返済","其他支出":"その他の支出","工资":"給与","兼职副业":"副業収入","经营收入":"事業収入","理财收益":"運用収益","红包转账":"紅包・送金","退款":"返金","其他收入":"その他の収入","个人账本":"個人の帳簿","未分配":"未割り当て","未命名":"無題","手动":"手入力","示例":"サンプル","发票":"請求書","发票PDF":"請求書PDF","导入账目":"インポートした取引","没找到金额，试试这样写：午饭 35":"金額が見つかりません。次のように書いてみてください：昼食 35","这笔好像已经记过了，没有重复添加":"この取引はすでに記録されているようです。重複して追加しませんでした","已记：":"記録しました：","导入完成：新增 ":"インポート完了：新規 "," 笔":" 件","，跳过重复 ":"、重複をスキップ ","，跳过无法识别/已关闭 ":"、読み取れない／無効をスキップ "," 行":" 行","；没认出：":"；読み取れなかったもの：","（需要有「日期」和「金额」两列）":"（「日付」と「金額」の列が必要です）","请选择 PDF 发票文件":"PDF請求書ファイルを選択してください","：没识别出金额（可能是扫描件图片发票，需要 OCR 版）":"：金額を読み取れませんでした（スキャン画像の請求書の可能性があります。OCR版が必要です）","：发票号 ":"：請求書番号 "," 已入账，跳过":" は登録済みのためスキップしました","：已入账，跳过":"：登録済みのためスキップしました","（税额 ":"（税額 "," 发票号 ":" 請求書番号 ","，已入账（":"、登録しました（","：读取失败":"：読み取りに失敗しました","发票识别完成：入账 ":"請求書の読み取り完了：登録 "," 张":" 枚","，重复跳过 ":"、重複をスキップ ","，未识别 ":"、未認識 ","发票包已下载，文件名已按日期_销售方_金额整理":"請求書パックをダウンロードしました。ファイル名は日付_販売者_金額で整理されています","已载入 ":"サンプルデータ "," 笔示例数据":" 件を読み込みました","示例数据已经载入过了":"サンプルデータはすでに読み込まれています","账本是空的":"帳簿は空です","已下载 CSV，Excel / WPS / Numbers 都能打开":"CSVをダウンロードしました。Excel / WPS / Numbersで開けます","在打印窗口里选「另存为 PDF」即可下载":"印刷ウィンドウで「PDFとして保存」を選ぶとダウンロードできます","账本是空的，先记账或导入账单":"帳簿は空です。まず記録するか、明細をインポートしてください","Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表":"Excel帳簿をダウンロードしました：明細＋月次／カテゴリ集計＋口座／予算／目標シート","备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入":"バックアップをダウンロードしました（全帳簿、口座、予算、目標などを含む）。パソコンを替えたら「バックアップを復元」で読み込んでください","恢复成功，当前账本共 ":"復元に成功しました。現在の帳簿は合計 ","这个备份文件读不了":"このバックアップファイルは読み込めません","确定清空全部账目吗？建议先备份。":"すべての取引を削除しますか？先にバックアップすることをおすすめします。","账本已清空":"帳簿を空にしました","总预算已保存：每月 ":"総予算を保存しました：月額 ","总预算已取消":"総予算を取り消しました","拆分合计 ":"分割の合計 "," 不等于总金额 ":" ≠ 総額 ","（拆分）":"（分割）","拆分":"分割"," 人，自己那份）":" 人、自分の負担分）","AA分摊":"AA割り勘","AA同伴":"AAの相手","新账本":"新しい帳簿","按这个节奏，下个月大概能剩下 ":"このペースなら、来月残るのは約 ","，没问题。":" で、問題ありません。","按这个节奏，下个月大概会超支 ":"このペースなら、来月の超過は約 ","，建议提前收一收大额支出。":" の見込みです。大きな支出を早めに抑えることをおすすめします。"," 收入 ":" 収入 "," 支出 ":" 支出 ","收支趋势图":"収支推移グラフ","这个月还没有支出。":"今月はまだ支出がありません。","支出分类占比图":"支出カテゴリ割合グラフ","总支出":"支出合計","周一":"月","周二":"火","周三":"水","周四":"木","周五":"金","周六":"土","周日":"日","总资产":"総資産","总负债":"総負債","净资产":"純資産","待收（别人欠我）":"受取予定（相手の借り）","待还（我欠别人）":"返済予定（自分の借り）"," · 初始 ":" · 初期残高 "," · 欠款 ":" · 借入残高 "," · 额度 ":" · 利用限度額 "," · 还可用 ":" · 利用可能額 "," · 每月 ":" · 毎月 "," 号还款":" 日返済","编辑":"編集","删除":"削除","还没有账户，在下面添加。":"口座はまだありません。下で追加してください。","删除账户「":"口座「","」？已有账目会保留，只是账户显示为未分配。":"」を削除しますか？既存の取引は残り、口座は未割り当てと表示されます。","账户已删除":"口座を削除しました","账户还没有余额。":"口座に残高はまだありません。"," 预算 ":" 予算 ","超支 ":"超過 ","还剩 ":"残り ","已用 ":"使用済み ","还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。":"カテゴリ予算はまだありません。例えば「食費」に月1500を設定すると、超過時に赤く表示して知らせます。","分类预算已删除":"カテゴリ予算を削除しました","已暂停":"一時停止中"," · 下次 ":" · 次回 ","启用":"有効化","暂停":"一時停止","还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。":"定期支払いはまだありません。家賃、動画会員費、給与など毎月あるものを追加すれば、毎月手入力しなくて済みます。","周期账单已删除（已生成的账目保留）":"定期支払いを削除しました（生成済みの取引は残ります）","接下来到期：":"次に期限が来るもの：","近 3 个月平均：每月收入 ":"直近3か月の平均：月収 ","，支出 ":"、支出 ","（不含周期账单）。":"（定期支払いを除く）。","周期账单折算每月：收入 ":"定期支払いの月額換算：収入 ","预测下个月：收入约 ":"来月の予測：収入約 ","，支出约 ":"、支出約 "," · 截止 ":" · 期限 ","存入金额":"積立金額","存入":"積み立てる","🎉 已达成":"🎉 達成しました","还差 ":"あと ","还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。":"貯蓄目標はまだありません。例えば「スマホ買い替え 6000」のように、少しずつ積み立てて進捗バーが伸びるのを見ましょう。","先填存入金额":"まず積立金額を入力してください","已存入 ":"積み立て完了：","目标已删除":"目標を削除しました","待收":"受取予定","待还":"返済予定","我借出 · 待收":"貸した · 受取予定","我借入 · 待还":"借りた · 返済予定","已还清":"返済済み"," · 到期 ":" · 期限 ","标记已还清":"返済済みにする","还没有借贷记录。":"貸し借りの記録はまだありません。","已标记还清":"返済済みにしました","借贷记录已删除":"貸し借りの記録を削除しました","还没有自定义分类。":"カスタムカテゴリはまだありません。","分类已删除（已有账目保留原分类名）":"カテゴリを削除しました（既存の取引は元のカテゴリ名のまま残ります）","记住的习惯：「":"覚えたルール：「","还没有自动规则。导入账单时按关键词自动分类。":"自動ルールはまだありません。明細のインポート時にキーワードで自動分類します。","规则已删除":"ルールを削除しました","已忘掉这条习惯":"この習慣を忘れました","年份":"年","结余":"収支差額","笔数":"件数","还没有数据。":"データはまだありません。","先填金额":"まず金額を入力してください","账目已更新":"取引を更新しました","转出和转入不能是同一个账户":"振替元と振替先に同じ口座は選べません","转账已记，不计入收支":"振替を記録しました。収支には含まれません","拆分格式不对，每行写：分类 金额":"分割の形式が違います。1行に「カテゴリ 金額」と書いてください","拆分账单":"分割明細","已拆成 ":"分割し、"," 笔记好":" 件を登録しました","AA聚餐":"AA会食","AA 已记：自己那份 ":"AAを登録しました：自分の負担分 ","，待收 ":"、受取予定 ","没记上，检查一下金额":"記録できませんでした。金額を確認してください","已复制一笔到今天":"取引を1件、今日の日付でコピーしました","复制":"コピー","先填账户名":"まず口座名を入力してください","账户已更新":"口座を更新しました","账户已添加":"口座を追加しました","选分类并填每月预算":"カテゴリを選んで月額予算を入力してください","」每月预算 ":"」の月額予算 ","先填分类名":"まずカテゴリ名を入力してください","这个分类已经有了":"このカテゴリはすでにあります","分类「":"カテゴリ「","」已添加":"」を追加しました","填关键词并选分类":"キーワードを入力してカテゴリを選んでください","规则已添加":"ルールを追加しました","，已更新 ":"、更新した既存取引は "," 笔旧账":" 件です","已按规则更新 ":"ルールに基づいて更新した既存取引は ","没有需要更新的账目":"更新が必要な取引はありません","填名称和金额":"名前と金額を入力してください","周期账单已添加":"定期支払いを追加しました","，已自动生成 ":"、期限到来分を自動生成しました："," 笔到期账目":" 件","填目标名和目标金额":"目標名と目標金額を入力してください","存钱目标已添加":"貯蓄目標を追加しました","填对方和金额":"相手と金額を入力してください","借贷已记录":"貸し借りを記録しました","先勾选要删除的账目":"まず削除する取引にチェックを入れてください","删除选中的 ":"選択した "," 笔账目？":" 件の取引を削除しますか？","当前筛选结果是空的":"現在の絞り込み結果は空です","删除当前筛选出的全部 ":"現在の絞り込み結果の全 "," 笔账目？建议先备份。":" 件の取引を削除しますか？先にバックアップすることをおすすめします。","已删除 ":"削除しました：","已切换到「":"切り替えました：「","」，共 ":"」、合計 ","新账本叫什么？比如：小店账本 / 公司账本":"新しい帳簿の名前は？例：小さなお店の帳簿 / 会社の帳簿","小店账本":"小さなお店の帳簿","账本「":"帳簿「","」已建好，数据和别的账本互不干扰":"」を作成しました。他の帳簿のデータとは干渉しません","至少保留一个账本":"帳簿は少なくとも1つ残してください","删除账本「":"帳簿「","」和它里面的全部数据？建议先备份。":"」とその中のすべてのデータを削除しますか？先にバックアップすることをおすすめします。","账本已删除":"帳簿を削除しました","输入当前 PIN 码取消密码锁：":"パスワードロックを解除するには、現在のPINコードを入力してください：","密码锁已取消":"パスワードロックを解除しました","PIN 码不对":"PINコードが違います","设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：":"PINコードを設定してください（4桁以上）。これはローカルののぞき見防止ロックで、データは強力に暗号化されていません。忘れた場合はブラウザデータを消すしかありません：","PIN 码至少 4 位":"PINコードは4桁以上にしてください","再输入一次确认：":"確認のためもう一度入力してください：","两次输入不一样，没有设置":"2回の入力が一致しないため、設定しませんでした","密码锁已设置，下次打开要输入 PIN 码":"パスワードロックを設定しました。次回開くときにPINコードの入力が必要です","日均支出":"1日あたりの平均支出","账目笔数":"取引件数","待报销合计":"経費精算待ち合計","这个月还没有支出记录。":"今月はまだ支出の記録がありません。","本月总预算 ":"今月の総予算 ","，已用 ":"、使用済み ","，已超支 ":"、超過 ","最大支出是「":"最大の支出は「","，占支出的 ":"、支出全体の ","储蓄率 ":"貯蓄率 ","，不错，继续保持。":"、良いペースです。この調子で続けましょう。","，低于 20% 时建议看看大额支出。":"。20%を下回る場合は、大きな支出を見直すことをおすすめします。","有一笔明显偏大的支出：":"特に大きな支出が1件あります：","，是平均每笔的 ":"、1件あたりの平均の "," 倍。":" 倍です。","花钱最多的地方是「":"最も支出が多いのは「","和上月比，支出":"先月と比べて、支出の","多了 ":"増加は ","少了 ":"減少は ","（上月 ":"（先月 ","」分类预算超支 ":"」カテゴリ予算を超過 ","（预算 ":"（予算 ","」欠款 ":"」の借入残高 ","，每月 ":"、毎月 "," 号还款，别忘了。":" 日が返済日です。お忘れなく。","有 ":"カテゴリが不正確な取引が "," 笔还没分准类，在下面改一次分类，软件以后会自动记住。":" 件あります。下で一度カテゴリを変更すると、次回から自動で覚えます。","记几笔账后，这里会自动生成分析。":"取引を数件記録すると、ここに分析が自動生成されます。","已记住：「":"覚えました：「","」以后都算「":"」は今後「","」（本次更新 ":"」として扱います（今回更新 ","已删除":"削除しました","周期账单到期，已自动生成 ":"定期支払いの期限が来たため、自動生成しました："," 笔账目":" 件","发票号码":"請求書番号","税额":"税額","是":"はい","合计":"合計","月份":"月","收支":"収支","占同类比例":"同カテゴリ内の割合","月度汇总":"月次集計","分类汇总":"カテゴリ集計","类型":"種類","初始余额":"初期残高","当前余额":"現在残高","信用卡额度":"クレジットカード利用限度額","还款日":"返済日","资产合计":"資産合計","负债合计":"負債合計","分类预算":"カテゴリ予算","本月已用":"今月の使用額","剩余":"残り","存钱目标":"貯蓄目標","目标":"目標","还差":"残り","截止日期":"期限日","进度":"進捗","自动做账-账本":"自動家計簿-帳簿","自动做账-备份":"自動家計簿-バックアップ","整理后的发票包":"整理済み請求書パック","语言":"言語","周期账单":"定期支払い"}};
+const LOCALES={zh:"zh-CN",en:"en-US",vi:"vi-VN",ms:"ms-MY",fr:"fr-FR",ja:"ja-JP"};
+let LANG=(()=>{try{
+  const saved=localStorage.getItem("autoldger_lang");
+  if(saved&&LOCALES[saved])return saved;
+  const nav=(navigator.language||"zh").slice(0,2).toLowerCase();
+  return LOCALES[nav]?nav:"zh";
+}catch(e){return "zh"}})();
+let _i18nRe=null;
+function i18nRegex(){
+  if(_i18nRe)return _i18nRe;
+  const keys=Object.keys(I18N.en||{}).sort((a,b)=>b.length-a.length)
+    .map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  _i18nRe=new RegExp(keys.join("|"),"g");
+  return _i18nRe;
+}
+const _punct={"。":". ","，":", ","：":": ","；":"; ","、":", ","？":"? ","！":"! ","（":" (","）":") ","「":"“","」":"”"};
+function trText(s){
+  if(!s||LANG==="zh"||typeof s!=="string")return s;
+  const dict=I18N[LANG]||{};
+  let out=s.replace(i18nRegex(),m=>dict[m]!==undefined?dict[m]:m);
+  if(LANG!=="ja"){
+    out=out.replace(/[。，：；、？！（）「」]/g,c=>_punct[c]||c)
+           .replace(/\s+([.,;:?!])/g,"$1").replace(/\(\s+/g,"(").replace(/\s+\)/g,")");
+  }
+  out=out.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(m,y,mo,d)=>{
+    try{return new Intl.DateTimeFormat(LOCALES[LANG],{year:"numeric",month:"short",day:"numeric"}).format(new Date(+y,+mo-1,+d))}catch(e){return m}
+  }).replace(/\b(\d{4})-(\d{2})\b/g,(m,y,mo)=>{
+    try{return new Intl.DateTimeFormat(LOCALES[LANG],{year:"numeric",month:"short"}).format(new Date(+y,+mo-1,1))}catch(e){return m}
+  });
+  return out;
+}
+function trExact(s){ /* 枚举/表头：仅整词命中才翻译，用户自定义内容原样保留 */
+  if(LANG==="zh"||typeof s!=="string")return s;
+  const dict=I18N[LANG]||{};
+  return dict[s]!==undefined?dict[s]:s;
+}
+const _origText=new WeakMap(),_origAttr=new WeakMap();
+let _applyingI18n=false;
+function translateDOM(root){
+  if(typeof document==="undefined"||!document.createTreeWalker||!root)return;
+  _applyingI18n=true;
+  try{
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    const nodes=[];let n;
+    while((n=walker.nextNode()))nodes.push(n);
+    for(const node of nodes){
+      const parent=node.parentElement;
+      if(!parent||parent.closest("script,style,#langSelect"))continue;
+      let rec=_origText.get(node);
+      if(!rec||node.nodeValue!==rec.shown){rec={orig:node.nodeValue,shown:node.nodeValue};_origText.set(node,rec)}
+      const shown=trText(rec.orig);
+      if(shown!==node.nodeValue)node.nodeValue=shown;
+      rec.shown=shown;
+    }
+    const els=root.querySelectorAll?root.querySelectorAll("[placeholder],[title],[aria-label]"):[];
+    els.forEach(el=>{
+      if(el.id==="langSelect")return;
+      let rec=_origAttr.get(el);
+      if(!rec){rec={};_origAttr.set(el,rec)}
+      for(const attr of ["placeholder","title","aria-label"]){
+        const cur=el.getAttribute(attr);
+        if(cur===null)continue;
+        if(!rec[attr]||cur!==rec[attr].shown)rec[attr]={orig:cur,shown:cur};
+        const shown=trText(rec[attr].orig);
+        if(shown!==cur)el.setAttribute(attr,shown);
+        rec[attr].shown=shown;
+      }
+    });
+  }finally{_applyingI18n=false}
+}
+function applyLang(lang,rerender){
+  if(!LOCALES[lang])lang="zh";
+  LANG=lang;
+  try{localStorage.setItem("autoldger_lang",lang);persistData()}catch(e){}
+  if(typeof document!=="undefined"){
+    if(document.documentElement)document.documentElement.lang=LOCALES[lang];
+    document.title=(lang==="zh"?"自动做账":trExact("自动做账"))+" · AutoLedger v2";
+    const sel=document.getElementById&&document.getElementById("langSelect");
+    if(sel)sel.value=lang;
+    if(rerender&&typeof render==="function"){try{render()}catch(e){}}
+    if(document.body)translateDOM(document.body);
+  }
+}
+if(typeof document!=="undefined"&&document.getElementById){
+  const _sel=document.getElementById("langSelect");
+  if(_sel&&_sel.addEventListener)_sel.addEventListener("change",()=>applyLang(_sel.value,true));
+  if(typeof MutationObserver!=="undefined"&&document.body){
+    let _pending=false;
+    new MutationObserver(()=>{
+      if(_applyingI18n||_pending||LANG==="zh")return;
+      _pending=true;
+      queueMicrotask(()=>{_pending=false;translateDOM(document.body)});
+    }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["placeholder","title","aria-label"]});
+  }
+}
+if(typeof window!=="undefined"){
+  if(window.confirm){const _c=window.confirm.bind(window);window.confirm=m=>_c(trText(String(m)))}
+  if(window.prompt){const _p=window.prompt.bind(window);window.prompt=(m,d)=>_p(trText(String(m)),d===undefined?d:trText(String(d)))}
+}
+const $=id=>document.getElementById(id);
+const EXPENSE_CATS=["餐饮","交通","购物","住房","水电通讯","医疗","教育","娱乐","人情往来","办公经营","转账还款","其他支出"];
+const INCOME_CATS=["工资","兼职副业","经营收入","理财收益","红包转账","退款","其他收入"];
+const RULES=[
+ ["工资|薪资|月薪|绩效奖金","工资"],["兼职|副业|稿费|佣金|返佣","兼职副业"],["利息|理财|基金|分红|收益","理财收益"],
+ ["退款|退货|返现","退款"],["红包","红包转账"],["货款|营业款|收款码|店铺收入","经营收入"],
+ ["餐饮|餐费|食品|美团|饿了么|外卖|餐厅|饭店|食堂|咖啡|奶茶|麦当劳|肯德基|必胜客|超市买菜|菜市场|早餐|午饭|午餐|晚饭|晚餐|夜宵|火锅|烧烤|面馆|包子|盒饭","餐饮"],
+ ["运输服务|客运|滴滴|打车|出租车|地铁|公交|高铁|火车票|机票|加油|充电桩|停车|高速|ETC|共享单车|哈啰|青桔","交通"],
+ ["淘宝|天猫|京东|拼多多|抖音商城|闲鱼|超市|便利店|商场|服装|鞋|数码|手机壳|日用品","购物"],
+ ["房租|租金|物业费|房贷","住房"],["水费|电费|燃气|话费|宽带|流量包|网费|云服务器|域名|服务器","水电通讯"],
+ ["医院|药店|药房|门诊|挂号|体检|牙科|眼镜","医疗"],["学费|培训|课程|书店|教材|考试报名","教育"],
+ ["电影|游戏|会员|视频|音乐|KTV|旅游|酒店|门票|健身","娱乐"],["礼金|份子|请客|送礼","人情往来"],
+ ["技术服务|软件|咨询服务|租赁|办公|打印|快递|顺丰|京东快递|广告费|进货|采购","办公经营"],["信用卡还款|花呗还款|借呗|转账|还款","转账还款"]
+];
+/* ===== v2 数据层：多账本 / 多账户，兼容 v1 的 autoldger_txs 等旧键 ===== */
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function defaultAccounts(){return[
+  {id:"cash",name:"现金",type:"现金",initial:0},
+  {id:"bank",name:"银行卡",type:"银行卡",initial:0},
+  {id:"alipay",name:"支付宝",type:"支付宝",initial:0},
+  {id:"wechat",name:"微信",type:"微信",initial:0}
+]}
+function emptyState(){return{txs:[],learned:{},budget:0,accounts:defaultAccounts(),catBudgets:{},recurring:[],goals:[],loans:[],customCats:{in:[],out:[]},rules:[]}}
+let books=JSON.parse(localStorage.getItem("autoldger_books")||"null")||[{id:"default",name:"个人账本"}];
+let currentBookId=localStorage.getItem("autoldger_current_book")||"default";
+if(!books.some(b=>b.id===currentBookId))currentBookId=books[0].id;
+let settings=JSON.parse(localStorage.getItem("autoldger_settings")||"{}");
+function loadState(bookId){
+  const raw=localStorage.getItem("autoldger_v2_"+bookId);
+  if(raw){const s=Object.assign(emptyState(),JSON.parse(raw));return s}
+  const s=emptyState();
+  if(bookId==="default"){ /* v1 数据迁移：默认账本沿用旧数据 */
+    s.txs=JSON.parse(localStorage.getItem("autoldger_txs")||"[]");
+    s.learned=JSON.parse(localStorage.getItem("autoldger_learned")||"{}");
+    s.budget=Number(localStorage.getItem("autoldger_budget")||0);
+    s.txs.forEach(t=>{if(!t.accountId)t.accountId="cash"});
+  }
+  return s;
+}
+let S=loadState(currentBookId);
+let txs=S.txs,learned=S.learned,budget=S.budget||0;
+let showAll=false;
+const fmtRaw=n=>"¥"+Math.abs(n).toLocaleString(LOCALES[LANG],{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt=n=>settings.hideAmounts?"¥•••":fmtRaw(n);
+const fmtDate=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today=()=>fmtDate(new Date());
+function save(){
+  S.txs=txs;S.learned=learned;S.budget=budget;
+  localStorage.setItem("autoldger_v2_"+currentBookId,JSON.stringify(S));
+  localStorage.setItem("autoldger_books",JSON.stringify(books));
+  localStorage.setItem("autoldger_current_book",currentBookId);
+  localStorage.setItem("autoldger_settings",JSON.stringify(settings));
+  if(currentBookId==="default"){ /* 保持与 v1 键兼容 */
+    localStorage.setItem("autoldger_txs",JSON.stringify(txs));
+    localStorage.setItem("autoldger_learned",JSON.stringify(learned));
+    localStorage.setItem("autoldger_budget",String(budget));
+  }
+  persistData(); /* EXE 版同步落盘到数据文件 */
+}
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3200)}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function expenseCats(){return[...EXPENSE_CATS,...(S.customCats.out||[]).filter(c=>!EXPENSE_CATS.includes(c))]}
+function incomeCats(){return[...INCOME_CATS,...(S.customCats.in||[]).filter(c=>!INCOME_CATS.includes(c))]}
+function allCats(){return[...expenseCats(),...incomeCats()]}
+function classify(desc,type){
+  for(const r of S.rules){if(r.keyword&&desc.includes(r.keyword))return r.cat}
+  for(const k in learned){if(desc.includes(k))return learned[k]}
+  for(const [re,cat] of RULES){if(new RegExp(re).test(desc))return cat}
+  return type==="in"?"其他收入":"其他支出";
+}
+function defaultAccountId(){return S.accounts.length?S.accounts[0].id:null}
+function accountName(id){const a=S.accounts.find(x=>x.id===id);return a?a.name:"未分配"}
+function isCounted(t){return(t.type==="in"||t.type==="out")&&t.cat!=="转账还款"}
+function guessType(desc,amount){
+  if(/工资|到账|收入|收款|红包|退款|利息|兼职|稿费|佣金|返佣|奖金|报销/.test(desc)&&!/支出|付款/.test(desc))return "in";
+  return amount<0?"out":"out";
+}
+function addTx(date,desc,amount,type,source,opts){
+  opts=opts||{};
+  amount=Math.abs(Number(amount));
+  if(!amount||isNaN(amount))return false;
+  desc=(desc||"未命名").trim()||"未命名";
+  const key=opts.key||(date+"|"+amount.toFixed(2)+"|"+desc+"|"+type);
+  if(!opts.allowDup&&txs.some(t=>t.key===key))return "dup";
+  const tx={id:uid(),key,date,desc,amount,type,
+    cat:opts.cat||(type==="transfer"?"转账":classify(desc,type)),
+    source:source||"手动",
+    accountId:opts.accountId||defaultAccountId(),
+    tags:opts.tags||[],note:opts.note||"",reimburse:!!opts.reimburse};
+  if(opts.toAccountId)tx.toAccountId=opts.toAccountId;
+  if(opts.invoiceNo)tx.invoiceNo=opts.invoiceNo;
+  if(opts.tax!=null)tx.tax=opts.tax;
+  txs.push(tx);
+  return true;
+}
+function addTransfer(date,amount,fromId,toId,desc,opts){
+  return addTx(date,desc||("转账："+accountName(fromId)+" → "+accountName(toId)),amount,"transfer","转账",
+    Object.assign({},opts,{accountId:fromId,toAccountId:toId,cat:"转账"}));
+}
+/* 一句话记账 */
+function quickAdd(){
+  const raw=$("quick").value.trim();if(!raw)return;
+  const m=raw.match(/-?\d+(?:\.\d+)?/);
+  if(!m){toast("没找到金额，试试这样写：午饭 35");return}
+  const amount=Math.abs(parseFloat(m[0]));
+  let desc=raw.replace(m[0],"").replace(/[¥￥元块钱]/g,"").trim()||"记账";
+  let date=today();
+  if(/昨天/.test(desc)){const d=new Date();d.setDate(d.getDate()-1);date=fmtDate(d);desc=desc.replace("昨天","").trim()}
+  if(/前天/.test(desc)){const d=new Date();d.setDate(d.getDate()-2);date=fmtDate(d);desc=desc.replace("前天","").trim()}
+  desc=desc.replace("今天","").trim()||"记账";
+  const type=guessType(desc,amount);
+  const r=addTx(date,desc,amount,type,"一句话");
+  if(r==="dup"){toast("这笔好像已经记过了，没有重复添加");return}
+  save();$("quick").value="";render();
+  toast("已记："+desc+" "+(type==="in"?"+":"-")+fmt(amount)+"（"+classify(desc,type)+"）");
+}
+$("quickBtn").onclick=quickAdd;
+$("quick").addEventListener("keydown",e=>{if(e.key==="Enter")quickAdd()});
+/* CSV 解析：支持引号、逗号/分号/制表符、账单文件头部的说明行 */
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,"");
+  const lines=text.split(/\r?\n/).filter(l=>l.trim());
+  const delim=lines.reduce((a,l)=>a+(l.split("\t").length-1),0)>lines.reduce((a,l)=>a+(l.split(",").length-1),0)?"\t":(lines[0]&&lines[0].includes(";")&&!lines[0].includes(",")?";":",");
+  return lines.map(line=>{
+    const cells=[];let cur="",q=false;
+    for(let i=0;i<line.length;i++){const c=line[i];
+      if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+      else if(c==='"')q=true;
+      else if(c===delim){cells.push(cur.trim());cur=""}
+      else cur+=c;
+    }
+    cells.push(cur.trim());return cells;
+  });
+}
+function findCol(header,names){for(const n of names){const i=header.findIndex(h=>h.includes(n));if(i>=0)return i}return -1}
+function normDate(s){
+  if(!s&&s!==0)return today();
+  const num=Number(s);
+  if(/^\d+(\.\d+)?$/.test(String(s).trim())&&num>30000&&num<80000){ /* Excel 日期序列号 */
+    return new Date(Date.UTC(1899,11,30)+Math.floor(num)*86400000).toISOString().slice(0,10);
+  }
+  const compact=String(s).trim().match(/^(\d{4})(\d{2})(\d{2})/);
+  if(compact)return compact[1]+"-"+compact[2]+"-"+compact[3];
+  const m=String(s).match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+  if(m)return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
+  const m2=String(s).match(/(\d{1,2})[-/](\d{1,2})/);
+  if(m2)return new Date().getFullYear()+"-"+String(m2[1]).padStart(2,"0")+"-"+String(m2[2]).padStart(2,"0");
+  return today();
+}
+function importRows(rows,source){
+  rows=rows.map(r=>r.map(c=>String(c??"").trim()));
+  let hi=rows.findIndex(r=>r.some(c=>/日期|时间/.test(c))&&r.some(c=>/金额|收入|支出/.test(c)));
+  if(hi<0)return{ok:false,added:0,dup:0,skip:0};
+  const header=rows[hi];
+  const cDate=findCol(header,["交易时间","交易日期","记账日期","日期","时间"]);
+  const cAmt=findCol(header,["金额(元)","金额（元）","交易金额","发生额","金额"]);
+  const cIn=findCol(header,["收入金额","收入"]);
+  const cOut=findCol(header,["支出金额","支出"]);
+  const cType=findCol(header,["收/支","收支类型","收支","交易类型"]);
+  const cParty=findCol(header,["交易对方","对方户名","对方","商户","收款方","付款方"]);
+  const cDesc=findCol(header,["商品说明","商品名称","商品","交易说明","摘要","备注","说明","用途"]);
+  const cCat=findCol(header,["分类"]);
+  const cStatus=findCol(header,["交易状态","当前状态","状态"]);
+  let added=0,dup=0,skip=0;
+  for(let i=hi+1;i<rows.length;i++){
+    const r=rows[i];if(r.length<2)continue;
+    if(cStatus>=0&&/关闭|失败|取消|已撤销/.test(r[cStatus]||"")){skip++;continue}
+    if(cType>=0&&/不计收支/.test(r[cType]||"")){skip++;continue}
+    const desc=[cParty>=0?r[cParty]:"",cDesc>=0?r[cDesc]:""].filter(Boolean).join(" · ")||"账单导入";
+    let amount=NaN,type="out";
+    const typeText=cType>=0?(r[cType]||""):"";
+    if(cIn>=0||cOut>=0){
+      const vin=parseFloat(String(r[cIn]||"").replace(/[¥￥,]/g,""));
+      const vout=parseFloat(String(r[cOut]||"").replace(/[¥￥,]/g,""));
+      if(vin>0){amount=vin;type="in"}else if(vout>0){amount=vout;type="out"}
+    }
+    if(isNaN(amount)&&cAmt>=0){
+      const v=parseFloat(String(r[cAmt]||"").replace(/[¥￥,]/g,""));
+      if(!isNaN(v)&&v!==0){
+        amount=Math.abs(v);
+        if(/收入|收款|入账|^收$/.test(typeText))type="in";
+        else if(/支出|付款|出账|^支$/.test(typeText))type="out";
+        else if(v<0)type="out";
+        else type=/工资|到账|收入|收款|红包|退款|利息|奖金/.test(desc)?"in":"out";
+      }
+    }
+    if(isNaN(amount)||!amount){skip++;continue}
+    const before=txs.length;
+    const res=addTx(normDate(r[cDate]),desc,amount,type,source);
+    if(res===true){added++;if(cCat>=0&&r[cCat])txs[txs.length-1].cat=r[cCat]}
+    else if(res==="dup")dup++;
+    else skip++;
+    if(txs.length===before&&res!==true&&res!=="dup")skip++;
+  }
+  return{ok:true,added,dup,skip};
+}
+function importCSV(text,source){return importRows(parseCSV(text),source)}
+async function readFile(file){
+  const buf=await file.arrayBuffer();
+  try{return new TextDecoder("utf-8",{fatal:true}).decode(buf)}
+  catch(e){return new TextDecoder("gbk").decode(buf)}
+}
+/* Excel (.xlsx) 账单导入：本地解压并解析第一张表，不依赖任何库、不联网 */
+function xmlUnescape(s){
+  return String(s||"").replace(/&#x([0-9a-fA-F]+);/g,(m,h)=>String.fromCodePoint(parseInt(h,16)))
+    .replace(/&#(\d+);/g,(m,d)=>String.fromCodePoint(Number(d)))
+    .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+}
+async function unzipEntries(buf){
+  const view=new DataView(buf),bytes=new Uint8Array(buf);
+  let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-66000);i--){
+    if(view.getUint32(i,true)===0x06054b50){eocd=i;break}
+  }
+  if(eocd<0)throw new Error("not zip");
+  const count=view.getUint16(eocd+10,true);
+  let off=view.getUint32(eocd+16,true);
+  const entries={};
+  for(let n=0;n<count;n++){
+    if(view.getUint32(off,true)!==0x02014b50)break;
+    const method=view.getUint16(off+10,true);
+    const compSize=view.getUint32(off+20,true);
+    const nameLen=view.getUint16(off+28,true),extraLen=view.getUint16(off+30,true),commentLen=view.getUint16(off+32,true);
+    const localOff=view.getUint32(off+42,true);
+    const name=new TextDecoder().decode(bytes.subarray(off+46,off+46+nameLen));
+    const lNameLen=view.getUint16(localOff+26,true),lExtraLen=view.getUint16(localOff+28,true);
+    const dataStart=localOff+30+lNameLen+lExtraLen;
+    const comp=bytes.subarray(dataStart,dataStart+compSize);
+    if(method===0)entries[name]=comp.slice();
+    else if(method===8){
+      const stream=new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      entries[name]=new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    off+=46+nameLen+extraLen+commentLen;
+  }
+  return entries;
+}
+async function parseXLSX(file){
+  const entries=await unzipEntries(await file.arrayBuffer());
+  const dec=new TextDecoder();
+  const shared=[];
+  if(entries["xl/sharedStrings.xml"]){
+    const xml=dec.decode(entries["xl/sharedStrings.xml"]);
+    for(const si of xml.matchAll(/<si>([\s\S]*?)<\/si>/g)){
+      shared.push([...si[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>xmlUnescape(m[1])).join(""));
+    }
+  }
+  let sheetPath="xl/worksheets/sheet1.xml";
+  const wb=entries["xl/workbook.xml"]?dec.decode(entries["xl/workbook.xml"]):"";
+  const rels=entries["xl/_rels/workbook.xml.rels"]?dec.decode(entries["xl/_rels/workbook.xml.rels"]):"";
+  const rid=(wb.match(/<sheet[^>]*r:id="([^"]+)"/)||[])[1];
+  if(rid&&rels){
+    const rel=[...rels.matchAll(/<Relationship[^>]*>/g)].map(m=>m[0]).find(s=>s.includes('Id="'+rid+'"'));
+    const target=rel&&(rel.match(/Target="([^"]+)"/)||[])[1];
+    if(target)sheetPath=target.startsWith("/")?target.slice(1):(target.startsWith("xl/")?target:"xl/"+target.replace(/^\.\//,""));
+  }
+  if(!entries[sheetPath]){
+    sheetPath=Object.keys(entries).find(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k))||sheetPath;
+  }
+  if(!entries[sheetPath])throw new Error("no sheet");
+  const xml=dec.decode(entries[sheetPath]);
+  const rows=[];
+  for(const rowM of xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)){
+    const cells=[];
+    for(const cM of rowM[1].matchAll(/<c\s([^>]*)>([\s\S]*?)<\/c>|<c\s([^>]*)\/>/g)){
+      const attrs=cM[1]||cM[3]||"",inner=cM[2]||"";
+      const ref=(attrs.match(/r="([A-Z]+)\d+"/)||[])[1]||"";
+      let col=0;for(const ch of ref)col=col*26+(ch.charCodeAt(0)-64);col=Math.max(0,col-1);
+      const type=(attrs.match(/t="([^"]+)"/)||[])[1]||"";
+      let value="";
+      if(type==="inlineStr")value=[...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>xmlUnescape(m[1])).join("");
+      else{
+        const v=(inner.match(/<v>([\s\S]*?)<\/v>/)||[])[1];
+        if(v!==undefined)value=type==="s"?(shared[Number(v)]??""):xmlUnescape(v);
+      }
+      cells[col]=value;
+    }
+    rows.push(cells.map(c=>c??""));
+  }
+  return rows;
+}
+/* OFX / QIF 通用财务格式导入 */
+function importSigned(list,source){
+  let added=0,dup=0,skip=0;
+  for(const it of list){
+    if(!it.amount){skip++;continue}
+    const res=addTx(it.date,it.desc||"导入账目",Math.abs(it.amount),it.amount>=0?"in":"out",source);
+    if(res===true)added++;else if(res==="dup")dup++;else skip++;
+  }
+  return{ok:list.length>0,added,dup,skip};
+}
+function importOFX(text,source){
+  const list=[];
+  for(const block of String(text).matchAll(/<STMTTRN>([\s\S]*?)(?:<\/STMTTRN>|(?=<STMTTRN>)|$)/gi)){
+    const b=block[1];
+    const get=tag=>{const m=b.match(new RegExp("<"+tag+">([^<\\r\\n]+)","i"));return m?m[1].trim():""};
+    const amt=parseFloat(get("TRNAMT").replace(/,/g,""));
+    const desc=[get("NAME"),get("MEMO")].filter(Boolean).join(" · ");
+    list.push({date:normDate(get("DTPOSTED")),amount:amt,desc});
+  }
+  return importSigned(list,source);
+}
+function importQIF(text,source){
+  const list=[];let cur={};
+  const flush=()=>{if(cur.amount!==undefined)list.push(cur);cur={}};
+  for(const line of String(text).split(/\r?\n/)){
+    const code=line[0],val=line.slice(1).trim();
+    if(code==="D"){
+      const m=val.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+      if(m){let y=Number(m[3]);if(y<100)y+=2000;cur.date=y+"-"+String(m[1]).padStart(2,"0")+"-"+String(m[2]).padStart(2,"0")}
+      else cur.date=normDate(val);
+    }
+    else if(code==="T"||code==="U")cur.amount=parseFloat(val.replace(/,/g,""));
+    else if(code==="P")cur.desc=val;
+    else if(code==="M")cur.desc=(cur.desc?cur.desc+" · ":"")+val;
+    else if(code==="L"&&val)cur.desc=(cur.desc?cur.desc+" · ":"")+val.replace(/[\[\]]/g,"");
+    else if(code==="^")flush();
+  }
+  flush();
+  return importSigned(list,source);
+}
+async function handleFiles(fileList){
+  const files=[...fileList];if(!files.length)return;
+  let added=0,dup=0,skip=0,failed=[];
+  for(const f of files){
+    const source=f.name.replace(/\.[^.]+$/,"");
+    try{
+      const res=/\.xlsx$/i.test(f.name)?importRows(await parseXLSX(f),source)
+        :/\.ofx$/i.test(f.name)?importOFX(await readFile(f),source)
+        :/\.qif$/i.test(f.name)?importQIF(await readFile(f),source)
+        :importCSV(await readFile(f),source);
+      if(!res.ok){failed.push(f.name);continue}
+      added+=res.added;dup+=res.dup;skip+=res.skip;
+    }catch(e){failed.push(f.name)}
+  }
+  save();render();
+  toast("导入完成：新增 "+added+" 笔"+(dup?"，跳过重复 "+dup+" 笔":"")+(skip?"，跳过无法识别/已关闭 "+skip+" 行":"")+(failed.length?"；没认出："+failed.join("、")+"（需要有「日期」和「金额」两列）":""));
+}
+const drop=$("drop"),fileInput=$("file");
+drop.onclick=()=>fileInput.click();
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over")}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
+drop.addEventListener("drop",e=>handleFiles(e.dataTransfer.files));
+fileInput.onchange=()=>{handleFiles(fileInput.files);fileInput.value=""};
+/* 发票 PDF 自动识别 */
+let invoiceFiles=[];
+function parseInvoiceText(text){
+  const t=String(text||"").replace(/[ \t]+/g," ");
+  const num=s=>s?parseFloat(String(s).replace(/,/g,"")):null;
+  const pick=re=>{const m=t.match(re);return m?m[1].trim():null};
+  const invoiceNo=pick(/发票号码[:：]?\s*(\d{8,20})/)||pick(/发票号[:：]?\s*(\d{8,20})/);
+  let date=null;
+  const dm=t.match(/开票日期[:：]?\s*(\d{4})\s*[年\-/]\s*(\d{1,2})\s*[月\-/]\s*(\d{1,2})/)||t.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+  if(dm)date=dm[1]+"-"+String(dm[2]).padStart(2,"0")+"-"+String(dm[3]).padStart(2,"0");
+  const total=num(pick(/价税合计[^0-9¥￥]{0,40}[¥￥]?\s*([\d,]+\.\d{2})/)
+    ||pick(/[（(]小写[）)][^0-9¥￥]{0,10}[¥￥]?\s*([\d,]+\.\d{2})/)
+    ||pick(/合计金额[^0-9¥￥]{0,20}[¥￥]?\s*([\d,]+\.\d{2})/)
+    ||pick(/总金额[^0-9¥￥]{0,20}[¥￥]?\s*([\d,]+\.\d{2})/));
+  const tax=num(pick(/合计税额[^0-9¥￥]{0,20}[¥￥]?\s*([\d,]+\.\d{2})/)
+    ||pick(/税额[:：]?\s*[¥￥]?\s*([\d,]+\.\d{2})/));
+  const names=[...t.matchAll(/(?<!项目)名称[:：]\s*([^\n\r]{2,50}?)(?=\s*(?:统一社会信用代码|纳税人识别号|地址|电话|开户行|账号|项目名称|金额|价税合计|$))/gm)].map(m=>m[1].trim());
+  let seller=pick(/销售方(?:信息)?\s*名称[:：]\s*([^\n\r]{2,50})/)||pick(/销方名称[:：]\s*([^\n\r]{2,50})/);
+  if(!seller&&names.length>=2)seller=names[names.length-1];
+  if(!seller&&names.length===1)seller=names[0];
+  if(seller)seller=seller.replace(/\s+/g,"").slice(0,40);
+  const item=pick(/项目名称[:：]?\s*\*?([^\n\r]{2,30})/);
+  return {invoiceNo,date,total,tax,seller,item};
+}
+async function extractPdfTextLocal(buf){
+  const bytes=new Uint8Array(buf);
+  let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  const texts=[];
+  const streamRe=/stream\r?\n([\s\S]*?)\r?\nendstream/g;let m;
+  while((m=streamRe.exec(raw))){
+    const data=new Uint8Array([...m[1]].map(c=>c.charCodeAt(0)&255));
+    let content=null;
+    for(const fmt of ["deflate","deflate-raw"]){
+      try{
+        const ds=new DecompressionStream(fmt);
+        content=await new Response(new Blob([data]).stream().pipeThrough(ds)).text();break;
+      }catch(e){}
+    }
+    if(!content)content=m[1];
+    for(const sm of content.matchAll(/\((?:\\.|[^()\\])*\)\s*Tj/g))texts.push(sm[0].slice(1,sm[0].lastIndexOf(")")));
+    for(const hm of content.matchAll(/<([0-9A-Fa-f\s]{4,})>\s*Tj/g)){
+      const hex=hm[1].replace(/\s/g,"");let s="";
+      for(let i=0;i+3<hex.length;i+=4)s+=String.fromCharCode(parseInt(hex.slice(i,i+4),16));
+      if(s)texts.push(s);
+    }
+    for(const am of content.matchAll(/\[([\s\S]*?)\]\s*TJ/g)){
+      for(const sm of am[1].matchAll(/\((?:\\.|[^()\\])*\)/g))texts.push(sm[0].slice(1,-1));
+    }
+  }
+  return texts.join("\n");
+}
+async function invoiceText(file){
+  if(location.protocol.startsWith("http")){
+    try{
+      const r=await fetch("/api/parse-invoice",{method:"POST",body:file,headers:{"Content-Type":"application/pdf"}});
+      if(r.ok){const j=await r.json();if(j.text)return j.text}
+    }catch(e){}
+  }
+  return extractPdfTextLocal(await file.arrayBuffer());
+}
+async function handleInvoices(fileList){
+  const files=[...fileList].filter(f=>/\.pdf$/i.test(f.name)||f.type==="application/pdf");
+  if(!files.length){toast("请选择 PDF 发票文件");return}
+  let added=0,dup=0,failed=0;const lines=[];
+  for(const f of files){
+    try{
+      const info=parseInvoiceText(await invoiceText(f));
+      if(!info.total){failed++;lines.push("⚠️ "+f.name+"：没识别出金额（可能是扫描件图片发票，需要 OCR 版）");continue}
+      if(info.invoiceNo&&txs.some(t=>t.invoiceNo===info.invoiceNo)){
+        dup++;lines.push("↩️ "+f.name+"：发票号 "+info.invoiceNo+" 已入账，跳过");continue;
+      }
+      const desc="发票"+(info.seller?" · "+info.seller:"")+(info.item?" · "+info.item:"");
+      const res=addTx(info.date||today(),desc,info.total,"out","发票PDF");
+      if(res==="dup"){dup++;lines.push("↩️ "+f.name+"：已入账，跳过");continue}
+      const tx=txs[txs.length-1];
+      if(info.invoiceNo)tx.invoiceNo=info.invoiceNo;
+      if(info.tax!=null)tx.tax=info.tax;
+      added++;
+      const renamed=(info.date||today())+"_"+(info.seller||"发票")+"_"+info.total.toFixed(2)+(info.invoiceNo?"_"+info.invoiceNo:"")+".pdf";
+      invoiceFiles.push({name:renamed.replace(/[\\/:*?"<>|]/g,"_"),data:new Uint8Array(await f.arrayBuffer())});
+      lines.push("✅ "+f.name+" → "+(info.date||"")+" "+(info.seller||"")+" "+fmt(info.total)+(info.tax!=null?"（税额 "+fmt(info.tax)+"）":"")+(info.invoiceNo?" 发票号 "+info.invoiceNo:"")+"，已入账（"+tx.cat+"）");
+    }catch(e){failed++;lines.push("⚠️ "+f.name+"：读取失败")}
+  }
+  save();render();
+  $("invoiceResult").innerHTML=lines.map(esc).join("<br>");
+  $("invoiceZipBtn").hidden=!invoiceFiles.length;
+  toast("发票识别完成：入账 "+added+" 张"+(dup?"，重复跳过 "+dup+" 张":"")+(failed?"，未识别 "+failed+" 张":""));
+}
+const invoiceDrop=$("invoiceDrop"),invoiceInput=$("invoiceFile");
+invoiceDrop.onclick=()=>invoiceInput.click();
+["dragover","dragenter"].forEach(ev=>invoiceDrop.addEventListener(ev,e=>{e.preventDefault();invoiceDrop.classList.add("over")}));
+["dragleave","drop"].forEach(ev=>invoiceDrop.addEventListener(ev,e=>{e.preventDefault();invoiceDrop.classList.remove("over")}));
+invoiceDrop.addEventListener("drop",e=>handleInvoices(e.dataTransfer.files));
+invoiceInput.onchange=()=>{handleInvoices(invoiceInput.files);invoiceInput.value=""};
+$("invoiceZipBtn").onclick=()=>{
+  if(!invoiceFiles.length)return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(zipStore(invoiceFiles.map(f=>[f.name,f.data])));
+  a.download=trExact("整理后的发票包")+"-"+today()+".zip";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast("发票包已下载，文件名已按日期_销售方_金额整理");
+};
+/* 示例数据 */
+$("sampleBtn").onclick=()=>{
+  const now=new Date(),y=now.getFullYear(),mo=String(now.getMonth()+1).padStart(2,"0");
+  const d=n=>y+"-"+mo+"-"+String(Math.min(n,28)).padStart(2,"0");
+  const sample=[
+    [d(1),"工资到账",8500,"in"],[d(2),"房租",2500,"out"],[d(3),"美团外卖 午饭",36,"out"],
+    [d(3),"地铁充值",50,"out"],[d(5),"淘宝购物 日用品",129,"out"],[d(6),"电费",86,"out"],
+    [d(8),"兼职稿费",600,"in"],[d(9),"滴滴打车",28,"out"],[d(10),"超市买菜",95,"out"],
+    [d(12),"视频会员",25,"out"],[d(13),"话费充值",50,"out"],[d(14),"咖啡",22,"out"]
+  ];
+  let n=0;sample.forEach(s=>{if(addTx(s[0],s[1],s[2],s[3],"示例")===true)n++});
+  save();$("month").value=y+"-"+mo;showAll=false;render();
+  toast(n?"已载入 "+n+" 笔示例数据":"示例数据已经载入过了");
+};
+/* 导出 / 备份 */
+function download(name,content,type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type:type||"text/plain;charset=utf-8"}));
+  a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function sortedTxs(){return [...txs].sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)))}
+$("exportBtn").onclick=()=>{
+  if(!txs.length){toast("账本是空的");return}
+  const rows=[["日期","说明","分类","收入","支出","账户","标签","备注","待报销","来源","发票号码","税额"].map(trExact)];
+  sortedTxs().forEach(t=>rows.push([t.date,t.desc,trExact(t.cat),t.type==="in"?t.amount.toFixed(2):"",t.type==="out"?t.amount.toFixed(2):"",trExact(accountName(t.accountId))+(t.type==="transfer"?" → "+trExact(accountName(t.toAccountId)):""),(t.tags||[]).join(","),t.note||"",t.reimburse?trExact("是"):"",trExact(t.source),t.invoiceNo||"",t.tax!=null?Number(t.tax).toFixed(2):""]));
+  download(trExact("自动做账-账本")+".csv","\uFEFF"+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(",")).join("\r\n"),"text/csv;charset=utf-8");
+  toast("已下载 CSV，Excel / WPS / Numbers 都能打开");
+};
+$("pdfBtn").onclick=()=>{if(!txs.length){toast("账本是空的");return}toast("在打印窗口里选「另存为 PDF」即可下载");setTimeout(()=>window.print(),400)};
+/* 生成标准 Excel (.xlsx)：明细 + 月度汇总 + 分类汇总，纯本地生成，不依赖任何库 */
+const CRC_TABLE=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(bytes){let c=0xFFFFFFFF;for(const b of bytes)c=CRC_TABLE[(c^b)&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+  const u16=n=>[n&255,(n>>8)&255],u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255];
+  for(const [name,content] of files){
+    const nameB=enc.encode(name),data=content instanceof Uint8Array?content:enc.encode(content),crc=crc32(data);
+    const local=new Uint8Array([0x50,0x4B,3,4,...u16(20),...u16(0x800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nameB.length),...u16(0),...nameB]);
+    chunks.push(local,data);
+    central.push(new Uint8Array([0x50,0x4B,1,2,...u16(20),...u16(20),...u16(0x800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nameB.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...nameB]));
+    offset+=local.length+data.length;
+  }
+  const centralSize=central.reduce((s,c)=>s+c.length,0);
+  const end=new Uint8Array([0x50,0x4B,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
+  return new Blob([...chunks,...central,end],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function xesc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function colName(i){let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+function sheetXML(rows,widths){
+  const cols=widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("");
+  const body=rows.map((row,r)=>'<row r="'+(r+1)+'">'+row.map((cell,c)=>{
+    const ref=colName(c)+(r+1);
+    if(cell===null||cell===""||cell===undefined)return "";
+    if(typeof cell==="object"&&cell.date){
+      const [y,m,d]=cell.date.split("-").map(Number);
+      const serial=Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000);
+      return '<c r="'+ref+'" s="2"><v>'+serial+'</v></c>';
+    }
+    if(typeof cell==="number")return '<c r="'+ref+'" s="'+(r===0?1:3)+'"><v>'+cell+'</v></c>';
+    return '<c r="'+ref+'" t="inlineStr"'+(r===0?' s="1"':'')+'><is><t xml:space="preserve">'+xesc(cell)+'</t></is></c>';
+  }).join("")+"</row>").join("");
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+body+'</sheetData></worksheet>';
+}
+function buildXLSX(){
+  const list=sortedTxs();
+  const detail=[["日期","说明","分类","收入","支出","账户","标签","备注","待报销","来源","发票号码","税额"],
+    ...list.map(t=>[{date:t.date},t.desc,trExact(t.cat),t.type==="in"?t.amount:null,t.type==="out"?t.amount:null,
+      trExact(accountName(t.accountId))+(t.type==="transfer"?" → "+trExact(accountName(t.toAccountId)):""),
+      (t.tags||[]).join(","),t.note||"",t.reimburse?trExact("是"):"",trExact(t.source),t.invoiceNo||"",t.tax!=null?Number(t.tax):null])];
+  const tin=list.filter(t=>t.type==="in"&&isCounted(t)).reduce((s,t)=>s+t.amount,0);
+  const tout=list.filter(t=>t.type==="out"&&isCounted(t)).reduce((s,t)=>s+t.amount,0);
+  detail.push([trExact("合计"),"","",Math.round(tin*100)/100,Math.round(tout*100)/100,"","","","","","",Math.round(list.reduce((s,t)=>s+(Number(t.tax)||0),0)*100)/100]);
+  const months={};
+  list.filter(isCounted).forEach(t=>{const m=t.date.slice(0,7);months[m]=months[m]||{in:0,out:0,n:0};months[m][t.type==="in"?"in":"out"]+=t.amount;months[m].n++});
+  const monthly=[["月份","收入","支出","结余","笔数"],
+    ...Object.entries(months).sort().map(([m,v])=>[m,Math.round(v.in*100)/100,Math.round(v.out*100)/100,Math.round((v.in-v.out)*100)/100,v.n])];
+  const cats={};
+  list.filter(isCounted).forEach(t=>{const k=t.cat+"|"+(t.type==="in"?"收入":"支出");cats[k]=cats[k]||{sum:0,n:0};cats[k].sum+=t.amount;cats[k].n++});
+  const catRows=[["分类","收支","金额","笔数","占同类比例"],
+    ...Object.entries(cats).sort((a,b)=>b[1].sum-a[1].sum).map(([k,v])=>{
+      const [cat,type]=k.split("|"),base=type==="收入"?tin:tout;
+      return [trExact(cat),trExact(type),Math.round(v.sum*100)/100,v.n,base?Math.round(v.sum/base*1000)/10+"%":""];
+    })];
+  const sheets=[["账目明细",detail,[13,42,14,14,14,20,16,20,10,16,24,12]],["月度汇总",monthly,[14,16,16,16,10]],["分类汇总",catRows,[16,10,16,10,14]]];
+  if(S.accounts.length){
+    const nw=netWorth();
+    sheets.push(["账户",[["账户","类型","初始余额","当前余额","信用卡额度","还款日"],
+      ...S.accounts.map(a=>[trExact(a.name),trExact(a.type),Number(a.initial)||0,Math.round(accountBalance(a)*100)/100,a.creditLimit||null,a.repayDay||""]),
+      [trExact("资产合计"),"","",Math.round(nw.assets*100)/100,"",""],
+      [trExact("负债合计"),"","",Math.round(nw.liabilities*100)/100,"",""],
+      [trExact("净资产"),"","",Math.round(nw.net*100)/100,"",""]],[20,12,14,14,14,10]]);
+  }
+  if(Object.keys(S.catBudgets).length){
+    const m=today().slice(0,7);
+    sheets.push(["分类预算",[["分类","每月预算","本月已用","剩余"],
+      ...catBudgetStatus(m).map(r=>[trExact(r.cat),r.budget,Math.round(r.used*100)/100,Math.round(r.left*100)/100])],[16,14,14,14]]);
+  }
+  if(S.goals.length){
+    sheets.push(["存钱目标",[["目标","目标金额","已存","还差","截止日期","进度"],
+      ...S.goals.map(g=>[g.name,g.target,g.saved,Math.max(0,g.target-g.saved),g.deadline||"",g.target?Math.round(g.saved/g.target*1000)/10+"%":""])],[20,14,14,14,14,10]]);
+  }
+  sheets.forEach(sh=>{sh[0]=trExact(sh[0]);if(sh[1][0])sh[1][0]=sh[1][0].map(c=>typeof c==="string"?trExact(c):c)});
+  const files=[
+    ["[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")+"</Types>"],
+    ["_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xesc(s[0])+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join("")+"</sheets></workbook>"],
+    ["xl/_rels/workbook.xml.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join("")+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ["xl/styles.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F0FE"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ...sheets.map((s,i)=>["xl/worksheets/sheet"+(i+1)+".xml",sheetXML(s[1],s[2])])
+  ];
+  return zipStore(files);
+}
+$("xlsxBtn").onclick=()=>{
+  if(!txs.length){toast("账本是空的，先记账或导入账单");return}
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(buildXLSX());
+  a.download=trExact("自动做账-账本")+"-"+today()+".xlsx";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast("Excel 账本已下载：明细 + 月度/分类汇总 + 账户/预算/目标表");
+};
+function makeBackup(){
+  save();
+  const data={};
+  for(const b of books){
+    const raw=localStorage.getItem("autoldger_v2_"+b.id);
+    data[b.id]=raw?JSON.parse(raw):(b.id===currentBookId?S:emptyState());
+  }
+  return{version:2,exportedAt:new Date().toISOString(),books,currentBookId,data,
+    settings:{hideAmounts:!!settings.hideAmounts,dark:!!settings.dark}};
+}
+function restoreBackup(data){
+  if(data&&data.version===2&&data.data){
+    books=data.books&&data.books.length?data.books:[{id:"default",name:"个人账本"}];
+    currentBookId=data.currentBookId&&books.some(b=>b.id===data.currentBookId)?data.currentBookId:books[0].id;
+    for(const b of books){
+      if(data.data[b.id])localStorage.setItem("autoldger_v2_"+b.id,JSON.stringify(Object.assign(emptyState(),data.data[b.id])));
+    }
+    if(data.settings){settings.hideAmounts=!!data.settings.hideAmounts;settings.dark=!!data.settings.dark}
+    S=loadState(currentBookId);txs=S.txs;learned=S.learned;budget=S.budget||0;
+  }else if(data&&(data.txs||data.learned)){ /* v1 旧备份 */
+    txs=data.txs||[];learned=data.learned||{};budget=data.budget||0;
+    txs.forEach(t=>{if(!t.accountId)t.accountId=defaultAccountId()});
+  }else throw new Error("bad backup");
+  save();refreshSelects();applySettings();render();
+  return txs.length;
+}
+$("backupBtn").onclick=()=>{download(trExact("自动做账-备份")+".json",JSON.stringify(makeBackup(),null,2),"application/json");toast("备份已下载（含全部账本、账户、预算、目标等），换电脑时用「恢复备份」导入")};
+$("restoreBtn").onclick=()=>$("restoreFile").click();
+$("restoreFile").onchange=async()=>{
+  const f=$("restoreFile").files[0];if(!f)return;
+  try{const n=restoreBackup(JSON.parse(await f.text()));toast("恢复成功，当前账本共 "+n+" 笔")}
+  catch(e){toast("这个备份文件读不了")}
+  $("restoreFile").value="";
+};
+$("clearBtn").onclick=()=>{if(confirm("确定清空全部账目吗？建议先备份。")){txs=[];save();render();toast("账本已清空")}};
+$("budgetBtn").onclick=()=>{budget=Number($("budget").value)||0;save();render();toast(budget?"总预算已保存：每月 "+fmt(budget):"总预算已取消")};
+$("month").onchange=()=>{showAll=false;render()};
+$("allMonthBtn").onclick=()=>{showAll=true;render()};
+$("search").oninput=render;$("typeFilter").onchange=render;$("catFilter").onchange=render;
+/* ===== v2 功能：账户 / 预算 / 周期 / 目标 / 借贷 / 规则 / 账本 / 设置 ===== */
+function accountBalance(acc){
+  let bal=Number(acc.initial)||0;
+  for(const t of txs){
+    if(t.type==="in"&&t.accountId===acc.id)bal+=t.amount;
+    else if(t.type==="out"&&t.accountId===acc.id)bal-=t.amount;
+    else if(t.type==="transfer"){
+      if(t.accountId===acc.id)bal-=t.amount;
+      if(t.toAccountId===acc.id)bal+=t.amount;
+    }
+  }
+  return Math.round(bal*100)/100;
+}
+function loanTotals(){
+  let receivable=0,payable=0;
+  for(const l of S.loans){if(l.settled)continue;if(l.dir==="out")receivable+=l.amount;else payable+=l.amount}
+  return{receivable,payable};
+}
+function netWorth(){
+  let assets=0,liabilities=0;
+  for(const a of S.accounts){const b=accountBalance(a);if(b>=0)assets+=b;else liabilities+=-b}
+  const lt=loanTotals();assets+=lt.receivable;liabilities+=lt.payable;
+  return{assets,liabilities,net:assets-liabilities};
+}
+function catBudgetStatus(month){
+  return Object.entries(S.catBudgets).map(([cat,b])=>{
+    const used=txs.filter(t=>t.type==="out"&&t.cat===cat&&t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
+    return{cat,budget:Number(b)||0,used,left:(Number(b)||0)-used};
+  }).sort((a,b)=>b.used-a.used);
+}
+function advanceDate(dateStr,freq){
+  const [y,m,d]=dateStr.split("-").map(Number);
+  const dt=new Date(y,m-1,d);
+  if(freq==="weekly")dt.setDate(dt.getDate()+7);
+  else if(freq==="yearly")dt.setFullYear(dt.getFullYear()+1);
+  else{dt.setMonth(dt.getMonth()+1);if(dt.getDate()!==d)dt.setDate(0)}
+  return fmtDate(dt);
+}
+function generateRecurring(upto){
+  upto=upto||today();let made=0;
+  for(const r of S.recurring){
+    if(r.active===false)continue;
+    let guard=0;
+    while(r.nextDate<=upto&&guard++<120){
+      const res=addTx(r.nextDate,r.name,r.amount,r.type,"周期账单",
+        {cat:r.cat,accountId:r.accountId,key:"recurring:"+r.id+":"+r.nextDate});
+      if(res===true)made++;
+      r.nextDate=advanceDate(r.nextDate,r.freq);
+    }
+  }
+  if(made)save();
+  return made;
+}
+function addGoal(name,target,saved,deadline){
+  const g={id:uid(),name,target:Number(target)||0,saved:Number(saved)||0,deadline:deadline||""};
+  S.goals.push(g);save();return g;
+}
+function depositGoal(id,amount){
+  const g=S.goals.find(x=>x.id===id);if(!g)return false;
+  g.saved=Math.round((g.saved+Number(amount))*100)/100;save();return true;
+}
+function addLoan(person,dir,amount,date,due){
+  const l={id:uid(),person,dir,amount:Number(amount)||0,date:date||today(),due:due||"",settled:false};
+  S.loans.push(l);save();return l;
+}
+function settleLoan(id){const l=S.loans.find(x=>x.id===id);if(!l)return false;l.settled=true;save();return true}
+function applyRulesToExisting(){
+  let changed=0;
+  for(const t of txs){
+    if(t.type==="transfer")continue;
+    const c=classify(t.desc,t.type);
+    if(c!==t.cat&&!/^其他/.test(c)){t.cat=c;changed++}
+  }
+  if(changed)save();
+  return changed;
+}
+function addSplitTx(date,desc,total,type,parts,opts){
+  const sum=parts.reduce((s,p)=>s+p.amount,0);
+  if(Math.abs(sum-total)>0.01)return{ok:false,msg:"拆分合计 "+fmtRaw(sum)+" 不等于总金额 "+fmtRaw(total)};
+  let n=0;
+  for(const p of parts){
+    if(addTx(date,desc+"（拆分）",p.amount,type,"拆分",Object.assign({},opts,{cat:p.cat,allowDup:true,key:"split:"+uid()}))===true)n++;
+  }
+  save();return{ok:true,count:n};
+}
+function addAATx(date,desc,total,people,opts,recordReceivable){
+  people=Math.max(2,Math.floor(people)||2);
+  const own=Math.round(total/people*100)/100;
+  const res=addTx(date,desc+"（AA "+people+" 人，自己那份）",own,"out","AA分摊",Object.assign({},opts,{allowDup:true,key:"aa:"+uid()}));
+  let loan=null;
+  if(recordReceivable&&total-own>0)loan=addLoan(desc||"AA同伴","out",Math.round((total-own)*100)/100,date,"");
+  save();return{ok:res===true,own,loan};
+}
+function createBook(name){
+  const b={id:"b"+uid(),name:name||"新账本"};
+  books.push(b);
+  localStorage.setItem("autoldger_v2_"+b.id,JSON.stringify(emptyState()));
+  save();return b;
+}
+function switchBook(id){
+  if(!books.some(b=>b.id===id))return false;
+  save();currentBookId=id;
+  S=loadState(id);txs=S.txs;learned=S.learned;budget=S.budget||0;
+  save();refreshSelects();render();
+  return true;
+}
+function pinHash(pin){
+  let h1=0xdeadbeef,h2=0x41c6ce57;const s="autoldger:"+pin;
+  for(let round=0;round<2000;round++){
+    for(let i=0;i<s.length;i++){const ch=s.charCodeAt(i);
+      h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}
+    h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+    h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  }
+  return(h2>>>0).toString(16).padStart(8,"0")+(h1>>>0).toString(16).padStart(8,"0");
+}
+function forecast(){
+  const now=new Date();const months=[];
+  for(let i=1;i<=3;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    months.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"))}
+  let inSum=0,outSum=0,activeMonths=0;
+  for(const m of months){
+    const list=txs.filter(t=>isCounted(t)&&t.date.startsWith(m)&&t.source!=="周期账单");
+    if(list.length)activeMonths++;
+    inSum+=list.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0);
+    outSum+=list.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0);
+  }
+  const div=Math.max(1,activeMonths);
+  const avgIn=inSum/div,avgOut=outSum/div;
+  let recIn=0,recOut=0;
+  for(const r of S.recurring){
+    if(r.active===false)continue;
+    const monthly=r.freq==="weekly"?r.amount*52/12:r.freq==="yearly"?r.amount/12:r.amount;
+    if(r.type==="in")recIn+=monthly;else recOut+=monthly;
+  }
+  const predictedIn=avgIn+recIn,predictedOut=avgOut+recOut;
+  const predictedBalance=predictedIn-predictedOut;
+  return{avgIn,avgOut,recIn,recOut,predictedIn,predictedOut,predictedBalance,
+    text:predictedBalance>=0?"按这个节奏，下个月大概能剩下 "+fmt(predictedBalance)+"，没问题。":"按这个节奏，下个月大概会超支 "+fmt(predictedBalance)+"，建议提前收一收大额支出。"};
+}
+/* ===== v2 图表（纯 SVG 本地绘制） ===== */
+const CHART_COLORS=["#2563eb","#0e9f6e","#f59e0b","#e05252","#8b5cf6","#06b6d4","#ec4899","#84cc16","#f97316","#64748b"];
+function monthKeysBack(n){
+  const now=new Date(),out=[];
+  for(let i=n-1;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"))}
+  return out;
+}
+function trendData(n){
+  return monthKeysBack(n).map(m=>{
+    const list=txs.filter(t=>isCounted(t)&&t.date.startsWith(m));
+    return{month:m,
+      income:list.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0),
+      expense:list.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0)};
+  });
+}
+function trendSVG(data){
+  const W=720,H=220,pad=34,max=Math.max(1,...data.flatMap(d=>[d.income,d.expense]));
+  const bw=(W-pad*2)/data.length;
+  let bars="";
+  data.forEach((d,i)=>{
+    const x=pad+i*bw;
+    const hi=d.income/max*(H-70),he=d.expense/max*(H-70);
+    bars+='<rect x="'+(x+bw*0.18)+'" y="'+(H-40-hi)+'" width="'+(bw*0.28)+'" height="'+hi+'" fill="#0e9f6e" rx="3"><title>'+d.month+' 收入 '+fmtRaw(d.income)+'</title></rect>';
+    bars+='<rect x="'+(x+bw*0.52)+'" y="'+(H-40-he)+'" width="'+(bw*0.28)+'" height="'+he+'" fill="#e05252" rx="3"><title>'+d.month+' 支出 '+fmtRaw(d.expense)+'</title></rect>';
+    bars+='<text x="'+(x+bw/2)+'" y="'+(H-18)+'" text-anchor="middle" font-size="11" fill="currentColor">'+d.month.slice(2)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img" aria-label="收支趋势图">'+bars+
+    '<line x1="'+pad+'" y1="'+(H-40)+'" x2="'+(W-pad)+'" y2="'+(H-40)+'" stroke="currentColor" opacity=".25"/></svg>';
+}
+function donutSVG(entries){
+  const total=entries.reduce((s,e)=>s+e[1],0);
+  if(!total)return '<p class="hint">这个月还没有支出。</p>';
+  const R=70,C=2*Math.PI*R;let offset=0,segs="";
+  entries.forEach(([name,v],i)=>{
+    const frac=v/total,len=frac*C;
+    segs+='<circle cx="90" cy="90" r="'+R+'" fill="none" stroke="'+CHART_COLORS[i%CHART_COLORS.length]+'" stroke-width="26" stroke-dasharray="'+Math.max(0,len-2)+' '+(C-len+2)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 90 90)"><title>'+esc(name)+' '+fmtRaw(v)+'</title></circle>';
+    offset+=len;
+  });
+  const legend=entries.map(([name,v],i)=>'<span><i style="background:'+CHART_COLORS[i%CHART_COLORS.length]+'"></i>'+esc(name)+' '+fmt(v)+'（'+Math.round(v/total*100)+'%）</span>').join("");
+  return '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><svg viewBox="0 0 180 180" style="width:170px;height:170px" role="img" aria-label="支出分类占比图">'+segs+
+    '<text x="90" y="86" text-anchor="middle" font-size="12" fill="currentColor">总支出</text><text x="90" y="106" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">'+fmt(total)+'</text></svg>'+
+    '<div class="legend" style="flex:1;min-width:180px;flex-direction:column;align-items:flex-start">'+legend+'</div></div>';
+}
+function calendarHTML(month){
+  const [y,m]=month.split("-").map(Number);
+  const first=new Date(y,m-1,1),days=new Date(y,m,0).getDate();
+  const startDow=(first.getDay()+6)%7; /* 周一开头 */
+  const daily={};
+  txs.filter(t=>t.type==="out"&&isCounted(t)&&t.date.startsWith(month))
+    .forEach(t=>{const d=Number(t.date.slice(8,10));daily[d]=(daily[d]||0)+t.amount});
+  const max=Math.max(1,...Object.values(daily));
+  let html='<div class="cal">'+["一","二","三","四","五","六","日"].map(d=>'<div class="dow">周'+d+'</div>').join("");
+  for(let i=0;i<startDow;i++)html+='<div></div>';
+  for(let d=1;d<=days;d++){
+    const v=daily[d]||0,alpha=v?0.12+0.5*(v/max):0;
+    const isToday=month+"-"+String(d).padStart(2,"0")===today();
+    html+='<div class="day'+(isToday?" today":"")+'" style="background:rgba(224,82,82,'+alpha.toFixed(2)+')"><b>'+d+'</b>'+(v?'<span class="amt">'+fmt(v)+'</span>':"")+'</div>';
+  }
+  return html+"</div>";
+}
+function refreshSelects(){
+  const keep=(id,html)=>{const el=$(id),v=el.value;el.innerHTML=html;if([...(el.options||[])].some(o=>o.value===v))el.value=v};
+  const catOpts=cats=>cats.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+  const accOpts=S.accounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("");
+  keep("bookSelect",books.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join(""));
+  $("bookSelect").value=currentBookId;
+  keep("fAccount",accOpts);keep("fToAccount",accOpts);keep("rAccount",accOpts);
+  keep("accountFilter",'<option value="">全部账户</option>'+accOpts);
+  keep("cbCat",catOpts(expenseCats()));
+  keep("ruleCat",catOpts(allCats()));
+  keep("catFilter",'<option value="">全部分类</option>'+catOpts(allCats()));
+  updateFormCats();updateRecurringCats();
+}
+function updateFormCats(){
+  const type=$("fType").value;
+  $("fCat").innerHTML=(type==="in"?incomeCats():expenseCats()).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+  $("catRow").hidden=type==="transfer";
+  $("toAccountRow").hidden=type!=="transfer";
+}
+function updateRecurringCats(){
+  const type=$("rType").value;
+  $("rCat").innerHTML=(type==="in"?incomeCats():expenseCats()).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");
+}
+function applySettings(){
+  document.body.classList.toggle("dark",!!settings.dark);
+  $("hideBtn").textContent=settings.hideAmounts?"👀 显示金额":"🙈 隐藏金额";
+  $("darkBtn").textContent=settings.dark?"☀️ 浅色模式":"🌙 深色模式";
+  $("pinBtn").textContent=settings.pinHash?"🔐 取消密码锁":"🔐 设置密码锁";
+}
+/* ===== v2 各区域渲染 ===== */
+function renderAssets(){
+  const nw=netWorth(),lt=loanTotals();
+  $("assetStats").innerHTML=[
+    ["总资产",fmt(nw.assets),"in"],["总负债",fmt(nw.liabilities),"out"],
+    ["净资产",(nw.net<0?"-":"")+fmt(nw.net),nw.net>=0?"in":"out"],
+    ["待收（别人欠我）",fmt(lt.receivable),""],["待还（我欠别人）",fmt(lt.payable),""]
+  ].map(s=>'<div class="stat"><div class="label">'+s[0]+'</div><div class="value '+s[2]+'">'+s[1]+'</div></div>').join("");
+}
+function renderAccounts(){
+  $("accountsList").innerHTML=S.accounts.length?S.accounts.map(a=>{
+    const bal=accountBalance(a);
+    let sub=a.type+" · 初始 "+fmt(a.initial||0);
+    if(a.type==="信用卡"){
+      const owed=Math.max(0,-bal);
+      sub+=" · 欠款 "+fmt(owed)+(a.creditLimit?" · 额度 "+fmt(a.creditLimit)+" · 还可用 "+fmt(Math.max(0,a.creditLimit-owed)):"")+(a.repayDay?" · 每月 "+a.repayDay+" 号还款":"");
+    }
+    return '<div class="item"><div><b>'+esc(a.name)+'</b><div class="sub">'+sub+'</div></div>'+
+      '<div class="row"><b class="'+(bal<0?"out":"in")+'">'+(bal<0?"-":"")+fmt(bal)+'</b>'+
+      '<button class="ghost small" data-acc-edit="'+a.id+'">编辑</button>'+
+      '<button class="danger small" data-acc-del="'+a.id+'">删除</button></div></div>';
+  }).join(""):'<p class="hint">还没有账户，在下面添加。</p>';
+  document.querySelectorAll("[data-acc-edit]").forEach(b=>b.onclick=()=>{
+    const a=S.accounts.find(x=>x.id===b.dataset.accEdit);if(!a)return;
+    editingAccountId=a.id;$("aName").value=a.name;$("aType").value=a.type;
+    $("aInitial").value=a.initial||0;$("aLimit").value=a.creditLimit||"";$("aRepayDay").value=a.repayDay||"";
+    $("accountBtn").textContent="保存账户";$("cancelAccountBtn").hidden=false;
+  });
+  document.querySelectorAll("[data-acc-del]").forEach(b=>b.onclick=()=>{
+    const a=S.accounts.find(x=>x.id===b.dataset.accDel);
+    if(!confirm("删除账户「"+(a?a.name:"")+"」？已有账目会保留，只是账户显示为未分配。"))return;
+    S.accounts=S.accounts.filter(x=>x.id!==b.dataset.accDel);save();refreshSelects();render();toast("账户已删除");
+  });
+  const dist=S.accounts.map(a=>[a.name,accountBalance(a)]).filter(x=>x[1]!==0);
+  const maxD=Math.max(1,...dist.map(x=>Math.abs(x[1])));
+  $("accountDist").innerHTML=dist.length?dist.map(([name,v])=>
+    '<div class="bar-row"><span>'+esc(name)+'</span><div class="bar"><i style="width:'+Math.max(3,Math.abs(v)/maxD*100)+'%;background:'+(v<0?"var(--red)":"var(--green)")+'"></i></div><span class="amt">'+(v<0?"-":"")+fmt(v)+'</span></div>'
+  ).join(""):'<p class="hint">账户还没有余额。</p>';
+}
+function renderCatBudgets(){
+  const month=showAll||!$("month").value?today().slice(0,7):$("month").value;
+  const rows=catBudgetStatus(month);
+  $("catBudgetList").innerHTML=rows.length?rows.map(r=>
+    '<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span><b>'+esc(r.cat)+'</b> 预算 '+fmt(r.budget)+'</span>'+
+    '<span class="'+(r.left<0?"out":"in")+'">'+(r.left<0?"超支 "+fmt(r.left):"还剩 "+fmt(r.left))+'</span>'+
+    '<button class="danger small" data-cb-del="'+esc(r.cat)+'">删除</button></div>'+
+    '<div class="progress"><i style="width:'+Math.min(100,r.budget?r.used/r.budget*100:0)+'%;background:'+(r.left<0?"var(--red)":"var(--green)")+'"></i></div>'+
+    '<p class="hint">已用 '+fmt(r.used)+'（'+(r.budget?Math.round(r.used/r.budget*100):0)+'%）</p></div>'
+  ).join(""):'<p class="hint">还没有分类预算。比如给「餐饮」设每月 1500，花超了会标红提醒。</p>';
+  document.querySelectorAll("[data-cb-del]").forEach(b=>b.onclick=()=>{
+    delete S.catBudgets[b.dataset.cbDel];save();render();toast("分类预算已删除");
+  });
+}
+function renderRecurring(){
+  $("recurringList").innerHTML=S.recurring.length?S.recurring.map(r=>
+    '<div class="item"><div><b>'+esc(r.name)+'</b> <span class="tag">'+({monthly:"每月",weekly:"每周",yearly:"每年"}[r.freq]||r.freq)+'</span>'+
+    (r.active===false?' <span class="tag">已暂停</span>':"")+
+    '<div class="sub">'+esc(r.cat)+' · '+esc(accountName(r.accountId))+' · 下次 '+r.nextDate+'</div></div>'+
+    '<div class="row"><b class="'+(r.type==="in"?"in":"out")+'">'+(r.type==="in"?"+":"-")+fmt(r.amount)+'</b>'+
+    '<button class="ghost small" data-rec-toggle="'+r.id+'">'+(r.active===false?"启用":"暂停")+'</button>'+
+    '<button class="danger small" data-rec-del="'+r.id+'">删除</button></div></div>'
+  ).join(""):'<p class="hint">还没有周期账单。房租、视频会员、工资这类每月都有的，加进来就不用每月手记。</p>';
+  document.querySelectorAll("[data-rec-toggle]").forEach(b=>b.onclick=()=>{
+    const r=S.recurring.find(x=>x.id===b.dataset.recToggle);if(r)r.active=r.active===false?true:false;
+    save();render();
+  });
+  document.querySelectorAll("[data-rec-del]").forEach(b=>b.onclick=()=>{
+    S.recurring=S.recurring.filter(x=>x.id!==b.dataset.recDel);save();render();toast("周期账单已删除（已生成的账目保留）");
+  });
+  const soon=S.recurring.filter(r=>r.active!==false).sort((a,b)=>a.nextDate.localeCompare(b.nextDate)).slice(0,5);
+  $("upcomingList").innerHTML=soon.length?'<p class="hint" style="margin-top:12px"><b>接下来到期：</b><br>'+
+    soon.map(r=>"· "+r.nextDate+" "+esc(r.name)+" "+(r.type==="in"?"+":"-")+fmt(r.amount)).join("<br>")+"</p>":"";
+  const f=forecast();
+  $("forecastBox").innerHTML='<ul class="insights">'+
+    "<li>近 3 个月平均：每月收入 "+fmt(f.avgIn)+"，支出 "+fmt(f.avgOut)+"（不含周期账单）。</li>"+
+    "<li>周期账单折算每月：收入 "+fmt(f.recIn)+"，支出 "+fmt(f.recOut)+"。</li>"+
+    "<li>预测下个月：收入约 "+fmt(f.predictedIn)+"，支出约 "+fmt(f.predictedOut)+"。</li>"+
+    "<li><b>"+esc(f.text)+"</b></li></ul>";
+}
+function renderGoals(){
+  $("goalsList").innerHTML=S.goals.length?S.goals.map(g=>{
+    const pct=g.target?Math.min(100,g.saved/g.target*100):0;
+    return '<div style="margin:12px 0"><div class="row" style="justify-content:space-between"><span><b>'+esc(g.name)+'</b> '+fmt(g.saved)+' / '+fmt(g.target)+'</span>'+
+    '<span>'+Math.round(pct)+'%'+(g.deadline?" · 截止 "+g.deadline:"")+'</span></div>'+
+    '<div class="progress"><i style="width:'+pct+'%"></i></div>'+
+    '<div class="row" style="margin-top:8px"><input type="number" min="0" step="50" placeholder="存入金额" style="width:120px" id="dep-'+g.id+'">'+
+    '<button class="ghost small" data-goal-dep="'+g.id+'">存入</button>'+
+    '<button class="danger small" data-goal-del="'+g.id+'">删除</button>'+
+    (g.saved>=g.target?'<span class="in"><b>🎉 已达成</b></span>':"<span class='hint'>还差 "+fmt(g.target-g.saved)+"</span>")+'</div></div>';
+  }).join(""):'<p class="hint">还没有存钱目标。比如「换手机 6000」，每次存一点看进度条涨。</p>';
+  document.querySelectorAll("[data-goal-dep]").forEach(b=>b.onclick=()=>{
+    const v=Number(($("dep-"+b.dataset.goalDep)||{}).value);
+    if(!v||v<=0){toast("先填存入金额");return}
+    depositGoal(b.dataset.goalDep,v);render();toast("已存入 "+fmt(v));
+  });
+  document.querySelectorAll("[data-goal-del]").forEach(b=>b.onclick=()=>{
+    S.goals=S.goals.filter(x=>x.id!==b.dataset.goalDel);save();render();toast("目标已删除");
+  });
+}
+function renderLoans(){
+  const lt=loanTotals();
+  $("loansSummary").innerHTML='<p style="margin-bottom:8px">待收 <b class="in">'+fmt(lt.receivable)+'</b> · 待还 <b class="out">'+fmt(lt.payable)+'</b></p>';
+  $("loansList").innerHTML=S.loans.length?[...S.loans].sort((a,b)=>(a.settled-b.settled)||a.date.localeCompare(b.date)).map(l=>
+    '<div class="item"><div><b>'+esc(l.person)+'</b> <span class="tag">'+(l.dir==="out"?"我借出 · 待收":"我借入 · 待还")+'</span>'+
+    (l.settled?' <span class="tag">已还清</span>':"")+
+    '<div class="sub">'+l.date+(l.due?" · 到期 "+l.due:"")+'</div></div>'+
+    '<div class="row"><b>'+fmt(l.amount)+'</b>'+
+    (l.settled?"":'<button class="ghost small" data-loan-settle="'+l.id+'">标记已还清</button>')+
+    '<button class="danger small" data-loan-del="'+l.id+'">删除</button></div></div>'
+  ).join(""):'<p class="hint">还没有借贷记录。</p>';
+  document.querySelectorAll("[data-loan-settle]").forEach(b=>b.onclick=()=>{settleLoan(b.dataset.loanSettle);render();toast("已标记还清")});
+  document.querySelectorAll("[data-loan-del]").forEach(b=>b.onclick=()=>{
+    S.loans=S.loans.filter(x=>x.id!==b.dataset.loanDel);save();render();toast("借贷记录已删除");
+  });
+}
+function renderRulesCats(){
+  const custom=[...(S.customCats.out||[]).map(c=>({c,t:"支出"})),...(S.customCats.in||[]).map(c=>({c,t:"收入"}))];
+  $("customCatList").innerHTML=custom.length?custom.map(x=>
+    '<span class="tag" style="margin:2px">'+esc(x.c)+'（'+x.t+'）<a href="#" data-cc-del="'+esc(x.c)+'" style="color:var(--red);text-decoration:none"> ✕</a></span>'
+  ).join(""):'<p class="hint">还没有自定义分类。</p>';
+  document.querySelectorAll("[data-cc-del]").forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    S.customCats.out=(S.customCats.out||[]).filter(c=>c!==a.dataset.ccDel);
+    S.customCats.in=(S.customCats.in||[]).filter(c=>c!==a.dataset.ccDel);
+    save();refreshSelects();render();toast("分类已删除（已有账目保留原分类名）");
+  });
+  const ruleItems=[
+    ...S.rules.map((r,i)=>({label:"「"+r.keyword+"」→ "+r.cat,del:'data-rule-del="'+i+'"'})),
+    ...Object.entries(learned).map(([k,v])=>({label:"记住的习惯：「"+k+"」→ "+v,del:'data-learned-del="'+esc(k)+'"'}))
+  ];
+  $("rulesList").innerHTML=ruleItems.length?ruleItems.map(r=>
+    '<div class="item"><span>'+esc(r.label)+'</span><button class="danger small" '+r.del+'>删除</button></div>'
+  ).join(""):'<p class="hint">还没有自动规则。导入账单时按关键词自动分类。</p>';
+  document.querySelectorAll("[data-rule-del]").forEach(b=>b.onclick=()=>{
+    S.rules.splice(Number(b.dataset.ruleDel),1);save();render();toast("规则已删除");
+  });
+  document.querySelectorAll("[data-learned-del]").forEach(b=>b.onclick=()=>{
+    delete learned[b.dataset.learnedDel];save();render();toast("已忘掉这条习惯");
+  });
+}
+function renderCharts(month,cats){
+  $("trendChart").innerHTML=trendSVG(trendData(Number($("trendRange").value)||6));
+  $("donutChart").innerHTML=donutSVG(cats.slice(0,10));
+  $("calendarBox").innerHTML=calendarHTML(month);
+  const years={};
+  txs.filter(isCounted).forEach(t=>{const y=t.date.slice(0,4);years[y]=years[y]||{in:0,out:0,n:0};
+    years[y][t.type==="in"?"in":"out"]+=t.amount;years[y].n++});
+  const yRows=Object.entries(years).sort().reverse();
+  $("yearlySummary").innerHTML=yRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>年份</th><th class="amt">收入</th><th class="amt">支出</th><th class="amt">结余</th><th class="amt">笔数</th></tr></thead><tbody>'+
+    yRows.map(([y,v])=>'<tr><td>'+y+'</td><td class="amt in">'+fmt(v.in)+'</td><td class="amt out">'+fmt(v.out)+'</td><td class="amt">'+(v.in-v.out<0?"-":"")+fmt(v.in-v.out)+'</td><td class="amt">'+v.n+'</td></tr>').join("")+
+    "</tbody></table></div>":'<p class="hint">还没有数据。</p>';
+}
+/* ===== v2 按钮与表单事件 ===== */
+let editingId=null,editingAccountId=null;
+$("fType").onchange=updateFormCats;
+$("rType").onchange=updateRecurringCats;
+$("fSplitCheck").onchange=()=>{$("splitRow").hidden=!$("fSplitCheck").checked};
+$("fAAcheck").onchange=()=>{$("aaRow").hidden=!$("fAAcheck").checked};
+function resetForm(){
+  editingId=null;$("formTitle").textContent="✏️ 记一笔（完整表单）";
+  $("formBtn").textContent="保存这笔";$("cancelEditBtn").hidden=true;
+  $("fAmount").value="";$("fDesc").value="";$("fTags").value="";$("fNote").value="";
+  $("fReimburse").checked=false;$("fSplitCheck").checked=false;$("splitRow").hidden=true;
+  $("fAAcheck").checked=false;$("aaRow").hidden=true;$("fDate").value=today();
+}
+$("cancelEditBtn").onclick=resetForm;
+$("formBtn").onclick=()=>{
+  const type=$("fType").value,date=$("fDate").value||today();
+  const amount=Number($("fAmount").value),desc=$("fDesc").value.trim();
+  if(!amount||amount<=0){toast("先填金额");return}
+  const opts={accountId:$("fAccount").value||defaultAccountId(),
+    tags:$("fTags").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean),
+    note:$("fNote").value.trim(),reimburse:$("fReimburse").checked,cat:$("fCat").value};
+  if(editingId){
+    const t=txs.find(x=>String(x.id)===String(editingId));
+    if(t){Object.assign(t,{date,desc:desc||t.desc,amount,type,cat:type==="transfer"?"转账":opts.cat,
+      accountId:opts.accountId,tags:opts.tags,note:opts.note,reimburse:opts.reimburse});
+      if(type==="transfer")t.toAccountId=$("fToAccount").value;else delete t.toAccountId;
+      t.key=date+"|"+amount.toFixed(2)+"|"+t.desc+"|"+type;}
+    save();resetForm();render();toast("账目已更新");return;
+  }
+  if(type==="transfer"){
+    const to=$("fToAccount").value;
+    if(!to||to===opts.accountId){toast("转出和转入不能是同一个账户");return}
+    addTransfer(date,amount,opts.accountId,to,desc||undefined,Object.assign({},opts,{allowDup:true,key:"transfer:"+uid()}));
+    save();resetForm();render();toast("转账已记，不计入收支");return;
+  }
+  if($("fSplitCheck").checked){
+    const parts=$("fSplitText").value.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+      const m=l.match(/^(.+?)\s+([\d.]+)$/);return m?{cat:m[1].trim(),amount:Number(m[2])}:null;
+    }).filter(Boolean);
+    if(!parts.length){toast("拆分格式不对，每行写：分类 金额");return}
+    const r=addSplitTx(date,desc||"拆分账单",amount,type,parts,opts);
+    if(!r.ok){toast(r.msg);return}
+    resetForm();render();toast("已拆成 "+r.count+" 笔记好");return;
+  }
+  if($("fAAcheck").checked&&type==="out"){
+    const r=addAATx(date,desc||"AA聚餐",amount,Number($("fPeople").value),opts,$("fAAreceivable").checked);
+    resetForm();render();toast("AA 已记：自己那份 "+fmt(r.own)+(r.loan?"，待收 "+fmt(r.loan.amount):""));return;
+  }
+  const res=addTx(date,desc||opts.cat,amount,type,"手动",Object.assign({},opts,{allowDup:true,key:"manual:"+uid()}));
+  if(res!==true){toast("没记上，检查一下金额");return}
+  save();resetForm();render();toast("已记："+(desc||opts.cat)+" "+(type==="in"?"+":"-")+fmt(amount));
+};
+function editTx(id){
+  const t=txs.find(x=>String(x.id)===String(id));if(!t)return;
+  editingId=t.id;
+  $("fType").value=t.type;updateFormCats();
+  $("fDate").value=t.date;$("fAmount").value=t.amount;$("fDesc").value=t.desc;
+  if(t.type!=="transfer")$("fCat").value=t.cat;
+  $("fAccount").value=t.accountId||defaultAccountId();
+  if(t.toAccountId)$("fToAccount").value=t.toAccountId;
+  $("fTags").value=(t.tags||[]).join(",");$("fNote").value=t.note||"";
+  $("fReimburse").checked=!!t.reimburse;
+  $("formTitle").textContent="✏️ 编辑账目";$("formBtn").textContent="保存修改";$("cancelEditBtn").hidden=false;
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function copyTx(id){
+  const t=txs.find(x=>String(x.id)===String(id));if(!t)return;
+  const c=Object.assign({},t,{id:uid(),date:today(),key:"copy:"+uid(),tags:[...(t.tags||[])]});
+  delete c.invoiceNo;txs.push(c);save();render();toast("已复制一笔到今天");
+}
+$("accountBtn").onclick=()=>{
+  const name=$("aName").value.trim();if(!name){toast("先填账户名");return}
+  const data={name,type:$("aType").value,initial:Number($("aInitial").value)||0,
+    creditLimit:Number($("aLimit").value)||0,repayDay:Number($("aRepayDay").value)||0};
+  if(editingAccountId){Object.assign(S.accounts.find(a=>a.id===editingAccountId)||{},data);editingAccountId=null;
+    $("accountBtn").textContent="添加账户";$("cancelAccountBtn").hidden=true;toast("账户已更新")}
+  else{S.accounts.push(Object.assign({id:uid()},data));toast("账户已添加")}
+  $("aName").value="";$("aInitial").value="";$("aLimit").value="";$("aRepayDay").value="";
+  save();refreshSelects();render();
+};
+$("cancelAccountBtn").onclick=()=>{editingAccountId=null;$("accountBtn").textContent="添加账户";$("cancelAccountBtn").hidden=true};
+$("catBudgetBtn").onclick=()=>{
+  const cat=$("cbCat").value,amt=Number($("cbAmount").value);
+  if(!cat||!amt||amt<=0){toast("选分类并填每月预算");return}
+  S.catBudgets[cat]=amt;$("cbAmount").value="";save();render();toast("「"+cat+"」每月预算 "+fmt(amt));
+};
+$("customCatBtn").onclick=()=>{
+  const name=$("ccName").value.trim(),type=$("ccType").value;
+  if(!name){toast("先填分类名");return}
+  if(allCats().includes(name)){toast("这个分类已经有了");return}
+  S.customCats[type].push(name);$("ccName").value="";
+  save();refreshSelects();render();toast("分类「"+name+"」已添加");
+};
+$("ruleBtn").onclick=()=>{
+  const kw=$("ruleKeyword").value.trim(),cat=$("ruleCat").value;
+  if(!kw||!cat){toast("填关键词并选分类");return}
+  S.rules.push({keyword:kw,cat});$("ruleKeyword").value="";
+  const changed=applyRulesToExisting();save();render();
+  toast("规则已添加"+(changed?"，已更新 "+changed+" 笔旧账":""));
+};
+$("applyRulesBtn").onclick=()=>{const n=applyRulesToExisting();render();toast(n?"已按规则更新 "+n+" 笔":"没有需要更新的账目")};
+$("recurringBtn").onclick=()=>{
+  const name=$("rName").value.trim(),amount=Number($("rAmount").value);
+  if(!name||!amount||amount<=0){toast("填名称和金额");return}
+  S.recurring.push({id:uid(),name,amount,type:$("rType").value,cat:$("rCat").value,
+    accountId:$("rAccount").value||defaultAccountId(),freq:$("rFreq").value,
+    nextDate:$("rNext").value||today(),active:true});
+  $("rName").value="";$("rAmount").value="";
+  const made=generateRecurring();save();render();
+  toast("周期账单已添加"+(made?"，已自动生成 "+made+" 笔到期账目":""));
+};
+$("goalBtn").onclick=()=>{
+  const name=$("gName").value.trim(),target=Number($("gTarget").value);
+  if(!name||!target||target<=0){toast("填目标名和目标金额");return}
+  addGoal(name,target,Number($("gSaved").value)||0,$("gDeadline").value);
+  $("gName").value="";$("gTarget").value="";$("gSaved").value="";render();toast("存钱目标已添加");
+};
+$("loanBtn").onclick=()=>{
+  const person=$("lPerson").value.trim(),amount=Number($("lAmount").value);
+  if(!person||!amount||amount<=0){toast("填对方和金额");return}
+  addLoan(person,$("lDir").value,amount,$("lDate").value||today(),$("lDue").value);
+  $("lPerson").value="";$("lAmount").value="";render();toast("借贷已记录");
+};
+$("trendRange").onchange=render;
+["search","typeFilter","catFilter","accountFilter","dateFrom","dateTo","minAmt","maxAmt","tagFilter","reimburseFilter"]
+  .forEach(id=>{$(id).addEventListener("input",render);$(id).addEventListener("change",render)});
+$("clearFilterBtn").onclick=()=>{
+  ["search","dateFrom","dateTo","minAmt","maxAmt","tagFilter"].forEach(id=>$(id).value="");
+  $("typeFilter").value="";$("catFilter").value="";$("accountFilter").value="";$("reimburseFilter").checked=false;
+  render();
+};
+$("selectAll").onchange=()=>{
+  document.querySelectorAll(".selTx").forEach(c=>c.checked=$("selectAll").checked);
+};
+$("deleteSelectedBtn").onclick=()=>{
+  const ids=[...document.querySelectorAll(".selTx:checked")].map(c=>c.dataset.id);
+  if(!ids.length){toast("先勾选要删除的账目");return}
+  if(!confirm("删除选中的 "+ids.length+" 笔账目？"))return;
+  txs=txs.filter(t=>!ids.includes(String(t.id)));save();render();toast("已删除 "+ids.length+" 笔");
+};
+$("deleteFilteredBtn").onclick=()=>{
+  const rows=filteredRows();
+  if(!rows.length){toast("当前筛选结果是空的");return}
+  if(!confirm("删除当前筛选出的全部 "+rows.length+" 笔账目？建议先备份。"))return;
+  const ids=new Set(rows.map(t=>String(t.id)));
+  txs=txs.filter(t=>!ids.has(String(t.id)));save();render();toast("已删除 "+rows.length+" 笔");
+};
+$("bookSelect").onchange=()=>{
+  switchBook($("bookSelect").value);
+  const b=books.find(x=>x.id===currentBookId);
+  toast("已切换到「"+(b?b.name:"")+"」，共 "+txs.length+" 笔");
+};
+$("newBookBtn").onclick=()=>{
+  const name=prompt("新账本叫什么？比如：小店账本 / 公司账本","小店账本");
+  if(!name||!name.trim())return;
+  const b=createBook(name.trim());switchBook(b.id);toast("账本「"+b.name+"」已建好，数据和别的账本互不干扰");
+};
+$("delBookBtn").onclick=()=>{
+  if(books.length<=1){toast("至少保留一个账本");return}
+  const b=books.find(x=>x.id===currentBookId);
+  if(!confirm("删除账本「"+(b?b.name:"")+"」和它里面的全部数据？建议先备份。"))return;
+  localStorage.removeItem("autoldger_v2_"+currentBookId);
+  books=books.filter(x=>x.id!==currentBookId);
+  currentBookId=books[0].id;S=loadState(currentBookId);txs=S.txs;learned=S.learned;budget=S.budget||0;
+  save();refreshSelects();render();toast("账本已删除");
+};
+$("hideBtn").onclick=()=>{settings.hideAmounts=!settings.hideAmounts;save();applySettings();render()};
+$("darkBtn").onclick=()=>{settings.dark=!settings.dark;save();applySettings()};
+$("pinBtn").onclick=()=>{
+  if(settings.pinHash){
+    const cur=prompt("输入当前 PIN 码取消密码锁：");
+    if(cur&&pinHash(cur)===settings.pinHash){settings.pinHash="";save();applySettings();toast("密码锁已取消")}
+    else toast("PIN 码不对");
+    return;
+  }
+  const pin=prompt("设置 PIN 码（至少 4 位）。这是本地防窥锁，数据没有强加密，忘了只能清浏览器数据：");
+  if(!pin||pin.length<4){toast("PIN 码至少 4 位");return}
+  const again=prompt("再输入一次确认：");
+  if(again!==pin){toast("两次输入不一样，没有设置");return}
+  settings.pinHash=pinHash(pin);save();applySettings();
+  try{sessionStorage.setItem("autoldger_unlocked","1")}catch(e){}
+  toast("密码锁已设置，下次打开要输入 PIN 码");
+};
+$("lockBtn").onclick=()=>{
+  if(pinHash($("lockPin").value)===settings.pinHash){
+    $("lockOverlay").hidden=true;
+    try{sessionStorage.setItem("autoldger_unlocked","1")}catch(e){}
+    toast("已解锁");
+  }else $("lockMsg").textContent="PIN 码不对，再试一次。";
+};
+$("lockPin").addEventListener("keydown",e=>{if(e.key==="Enter")$("lockBtn").onclick()});
+/* 报表与列表 */
+function currentList(){
+  const m=$("month").value;
+  return txs.filter(t=>showAll||!m||t.date.startsWith(m));
+}
+function filteredRows(){
+  const q=$("search").value.trim(),tf=$("typeFilter").value,cf=$("catFilter").value;
+  const af=$("accountFilter").value,df=$("dateFrom").value,dt=$("dateTo").value;
+  const min=Number($("minAmt").value)||0,max=Number($("maxAmt").value)||Infinity;
+  const tag=$("tagFilter").value.trim(),reimb=$("reimburseFilter").checked;
+  return [...currentList()].filter(t=>
+    (!q||t.desc.includes(q)||(t.note||"").includes(q)||(t.tags||[]).join(",").includes(q))&&
+    (!tf||t.type===tf)&&(!cf||t.cat===cf)&&
+    (!af||t.accountId===af||t.toAccountId===af)&&
+    (!df||t.date>=df)&&(!dt||t.date<=dt)&&
+    t.amount>=min&&t.amount<=max&&
+    (!tag||(t.tags||[]).some(x=>x.includes(tag)))&&
+    (!reimb||t.reimburse))
+    .sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id)));
+}
+function render(){
+  const list=currentList();
+  const counted=list.filter(isCounted);
+  const income=counted.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0);
+  const expense=counted.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0);
+  const balance=income-expense;
+  const days=new Set(counted.map(t=>t.date)).size||1;
+  const reimburseSum=txs.filter(t=>t.reimburse&&t.type==="out").reduce((s,t)=>s+t.amount,0);
+  $("stats").innerHTML=[
+    ["收入",fmt(income),"in"],["支出",fmt(expense),"out"],
+    ["结余",(balance<0?"-":"")+fmt(balance),balance>=0?"in":"out"],
+    ["日均支出",fmt(expense/days),""],["账目笔数",list.length+" 笔",""],
+    ["待报销合计",fmt(reimburseSum),""]
+  ].map(s=>'<div class="stat"><div class="label">'+s[0]+'</div><div class="value '+s[2]+'">'+s[1]+'</div></div>').join("");
+  const byCat={};
+  counted.filter(t=>t.type==="out").forEach(t=>byCat[t.cat]=(byCat[t.cat]||0)+t.amount);
+  const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const max=cats.length?cats[0][1]:1;
+  $("cats").innerHTML=cats.length?cats.map(([c,v])=>
+    '<div class="bar-row"><span>'+esc(c)+'</span><div class="bar"><i style="width:'+Math.max(3,v/max*100)+'%"></i></div><span class="amt">'+fmt(v)+' · '+(expense?Math.round(v/expense*100):0)+'%</span></div>'
+  ).join(""):'<p class="hint">这个月还没有支出记录。</p>';
+  $("budgetBox").innerHTML=budget&&!showAll?
+    '<p class="hint" style="margin-top:14px">本月总预算 '+fmt(budget)+'，已用 '+fmt(expense)+'（'+Math.round(expense/budget*100)+'%）'+(expense>budget?'，<b class="out">已超支 '+fmt(expense-budget)+'</b>':'，还剩 '+fmt(budget-expense))+'</p><div class="progress"><i style="width:'+Math.min(100,expense/budget*100)+'%;background:'+(expense>budget?"var(--red)":"var(--green)")+'"></i></div>':"";
+  /* 自动分析 */
+  const tips=[];
+  if(cats.length)tips.push("最大支出是「"+cats[0][0]+"」，共 "+fmt(cats[0][1])+"，占支出的 "+(expense?Math.round(cats[0][1]/expense*100):0)+"%。");
+  if(income>0)tips.push("储蓄率 "+Math.round(balance/income*100)+"%"+(balance/income>=0.2?"，不错，继续保持。":"，低于 20% 时建议看看大额支出。"));
+  const outs=counted.filter(t=>t.type==="out");
+  if(outs.length>=5){
+    const avg=expense/outs.length;
+    const big=outs.filter(t=>t.amount>avg*3).sort((a,b)=>b.amount-a.amount)[0];
+    if(big)tips.push("有一笔明显偏大的支出："+big.date+"「"+esc(big.desc)+"」"+fmt(big.amount)+"，是平均每笔的 "+Math.round(big.amount/avg)+" 倍。");
+  }
+  const merchant={};
+  outs.forEach(t=>{const k=t.desc.split("·")[0].trim();merchant[k]=(merchant[k]||0)+t.amount});
+  const topM=Object.entries(merchant).sort((a,b)=>b[1]-a[1])[0];
+  if(topM&&outs.length>=3)tips.push("花钱最多的地方是「"+esc(topM[0])+"」，共 "+fmt(topM[1])+"。");
+  if(!showAll&&$("month").value){
+    const [y,m]=$("month").value.split("-").map(Number);
+    const prev=new Date(y,m-2,1),pm=prev.getFullYear()+"-"+String(prev.getMonth()+1).padStart(2,"0");
+    const prevExp=txs.filter(t=>t.type==="out"&&isCounted(t)&&t.date.startsWith(pm)).reduce((s,t)=>s+t.amount,0);
+    if(prevExp>0){const diff=expense-prevExp;tips.push("和上月比，支出"+(diff>=0?"多了 ":"少了 ")+fmt(diff)+"（上月 "+fmt(prevExp)+"）。")}
+  }
+  const monthForBudget=showAll||!$("month").value?today().slice(0,7):$("month").value;
+  catBudgetStatus(monthForBudget).filter(r=>r.left<0).forEach(r=>
+    tips.push("⚠️「"+esc(r.cat)+"」分类预算超支 "+fmt(r.left)+"（预算 "+fmt(r.budget)+"，已用 "+fmt(r.used)+"）。"));
+  S.accounts.filter(a=>a.type==="信用卡"&&a.repayDay).forEach(a=>{
+    const owed=Math.max(0,-accountBalance(a));
+    if(owed>0)tips.push("💳「"+esc(a.name)+"」欠款 "+fmt(owed)+"，每月 "+a.repayDay+" 号还款，别忘了。");
+  });
+  const uncat=list.filter(t=>/其他/.test(t.cat)).length;
+  if(uncat)tips.push("有 "+uncat+" 笔还没分准类，在下面改一次分类，软件以后会自动记住。");
+  $("insights").innerHTML=tips.length?tips.map(t=>"<li>"+t+"</li>").join(""):'<li>记几笔账后，这里会自动生成分析。</li>';
+  /* v2 各区域 */
+  renderAssets();renderAccounts();renderCatBudgets();renderRecurring();
+  renderGoals();renderLoans();renderRulesCats();
+  renderCharts(monthForBudget,cats);
+  /* 明细 */
+  const rows=filteredRows();
+  $("tbody").innerHTML=rows.map(t=>{
+    const catCell=t.type==="transfer"?'<span class="tag">转账</span>':
+      '<select class="cat" data-id="'+t.id+'">'+(t.type==="in"?incomeCats():expenseCats())
+        .map(c=>'<option value="'+esc(c)+'" '+(c===t.cat?"selected":"")+'>'+esc(c)+'</option>').join("")+"</select>";
+    const badges=[...(t.tags||[]).map(x=>'<span class="tag">'+esc(x)+'</span>'),
+      t.reimburse?'<span class="tag">待报销</span>':""].filter(Boolean).join(" ");
+    const sign=t.type==="in"?"+":t.type==="out"?"-":"⇄ ";
+    return '<tr><td><input type="checkbox" class="selTx" data-id="'+t.id+'"></td>'+
+      '<td style="white-space:nowrap">'+t.date+'</td>'+
+      '<td>'+esc(t.desc)+(badges?" "+badges:"")+(t.note?'<div class="hint" style="margin:2px 0 0">'+esc(t.note)+'</div>':"")+'</td>'+
+      '<td>'+catCell+'</td>'+
+      '<td>'+esc(accountName(t.accountId))+(t.type==="transfer"?" → "+esc(accountName(t.toAccountId)):"")+'</td>'+
+      '<td><span class="tag">'+esc(t.source)+'</span></td>'+
+      '<td class="amt '+(t.type==="in"?"in":t.type==="out"?"out":"")+'">'+sign+fmt(t.amount)+'</td>'+
+      '<td style="white-space:nowrap"><button class="ghost small" data-edit="'+t.id+'">编辑</button> '+
+      '<button class="ghost small" data-copy="'+t.id+'">复制</button> '+
+      '<button class="danger small" data-del="'+t.id+'">删除</button></td></tr>';
+  }).join("");
+  $("empty").hidden=txs.length>0;
+  document.querySelectorAll("select.cat").forEach(sel=>sel.onchange=()=>{
+    const t=txs.find(x=>String(x.id)===sel.dataset.id);if(!t)return;
+    t.cat=sel.value;
+    const keyword=t.desc.split("·")[0].trim().slice(0,12);
+    if(keyword)learned[keyword]=sel.value;
+    let changed=0;
+    txs.forEach(x=>{if(x.desc.includes(keyword)&&x.type===t.type){x.cat=sel.value;changed++}});
+    save();render();toast("已记住：「"+keyword+"」以后都算「"+sel.value+"」（本次更新 "+changed+" 笔）");
+  });
+  document.querySelectorAll("[data-del]").forEach(btn=>btn.onclick=()=>{
+    txs=txs.filter(x=>String(x.id)!==btn.dataset.del);save();render();toast("已删除");
+  });
+  document.querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>editTx(btn.dataset.edit));
+  document.querySelectorAll("[data-copy]").forEach(btn=>btn.onclick=()=>copyTx(btn.dataset.copy));
+}
+/* 初始化 */
+(function init(){
+  const now=new Date();
+  $("month").value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  if(budget)$("budget").value=budget;
+  $("fDate").value=today();$("rNext").value=today();$("lDate").value=today();
+  refreshSelects();applySettings();
+  const made=generateRecurring();
+  if(location.protocol.startsWith("http")){
+    $("exitBtn").hidden=false;
+    $("exitBtn").onclick=async()=>{try{await fetch("/api/exit",{method:"POST"})}catch(e){}document.body.innerHTML='<p style="text-align:center;padding:60px;font-family:sans-serif">自动做账已退出，可以关闭这个页面了。</p>'};
+  }
+  render();
+  applyLang(LANG,false);
+  if(made)toast("周期账单到期，已自动生成 "+made+" 笔账目");
+  let unlocked=false;
+  try{unlocked=sessionStorage.getItem("autoldger_unlocked")==="1"}catch(e){}
+  if(settings.pinHash&&!unlocked)$("lockOverlay").hidden=false;
+})();
+</script>
+</body>
+</html>
