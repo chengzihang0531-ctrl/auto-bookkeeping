@@ -1,3 +1,15 @@
+# 自动做账 AutoLedger v3.0.1（计算审计修复）
+
+## 中文
+- **独立计算正确性审计**：用已知答案数据集逐项核对软件内统计、导出 Excel 公式（LibreOffice 真实公式引擎剥缓存重算）与手算期望，三方一致、差额全为 0.00；修复审计发现的公式与金额解析错误（年度/预算 DATE 条件、月度/年度笔数公式、累计结余含转账还款、账户余额公式、现金/银行/简洁预设缺转账列、范围导出期初勾稽、2.675 类金额误判千分位、一句话记账数量误作金额、拆分差 1 分放行等）。
+- **专业防错**：导出新增「校验」表（三方勾稽、期初+本期-期末、账户余额合计、借贷平衡，差额非零标红）；导出前自检弹窗；修改留痕操作日志（只存本机，导出可选附表）；金额一律按分整数运算。
+- 新增审计回归测试 `tests/test_audit_calc.mjs` + `tests/audit_recalc.py`。
+
+## English
+- Independent calculation audit with a known-answer dataset: in-app totals vs exported Excel formulas (recalculated in LibreOffice with cached values stripped) vs hand-computed expectations — all differences 0.00. Fixed formula and amount-parsing errors found by the audit.
+- Professional safeguards: reconciliation "Check" sheet, pre-export self-check, change-history operation log (local only), all money computed in integer cents.
+
+---
 # 自动做账 AutoLedger v3.0.0
 
 ## 中文

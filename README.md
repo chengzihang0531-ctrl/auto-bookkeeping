@@ -42,7 +42,7 @@
 ### 数据与隐私
 - **多账本**：个人 / 小店 / 公司等账本切换与新建，数据互不干扰
 - **自定义分类**，出现在所有下拉里
-- **整理成通用格式下载（带公式的 Excel，细节拉满）**：4 种导出样式预设（标准账本 / 现金日记账式 / 银行流水式 / 简洁流水账式，列结构与借贷/收支表达不同，可选并记住；列名可改、列顺序可调、可隐藏列、日期格式可选）。明细表带序号、按月自动凭证号（如 202612-001）、逐行累计结余公式、中文大写金额（公式生成）、分类/账户/收支类型下拉校验（含预留空行带公式校验，在 Excel 里可直接续记）、条件格式（大额支出标色、待报销高亮、负结余红字、重复行提示）。工作表：账目明细 / 月度汇总 / 分类汇总 / 图表（原生月度收支柱状图+分类支出饼图，随数据联动）/ 年度汇总 / 账户 / 账户流水 / 报销单（待报销明细+合计+大写+报销人/审核/批准签字栏）/ 发票台账（税率公式）/ 预算执行（执行率数据条）/ 存钱目标。导出选项：时间范围（本月/今年/全部/自定义）、包含哪些表、金额格式（¥/纯数字/千分位）、公式版/数值版、表名前缀、纸张 A4/Letter、纵横向、预留空行数、可选锁定公式单元格（防误改，非加密）、文档属性；全部设置记住。**汇总全部是真公式**（SUMIFS / COUNTIFS 引用明细表），改一笔金额自动重算。排版：表头样式、金额格式、冻结首行、自动筛选、边框、合计行、每表打印标题/页边距/打印区域/页眉页脚页码。也可下载 CSV、PDF 报表
+- **整理成通用格式下载（带公式的 Excel，细节拉满）**：4 种导出样式预设（标准账本 / 现金日记账式 / 银行流水式 / 简洁流水账式，列结构与借贷/收支表达不同，可选并记住；列名可改、列顺序可调、可隐藏列、日期格式可选）。明细表带序号、按月自动凭证号（如 202612-001）、逐行累计结余公式、中文大写金额（公式生成）、分类/账户/收支类型下拉校验（含预留空行带公式校验，在 Excel 里可直接续记）、条件格式（大额支出标色、待报销高亮、负结余红字、重复行提示）。工作表：账目明细 / 月度汇总 / 分类汇总 / 图表（原生月度收支柱状图+分类支出饼图，随数据联动）/ 年度汇总 / 账户 / 账户流水 / 报销单（待报销明细+合计+大写+报销人/审核/批准签字栏）/ 发票台账（税率公式）/ 预算执行（执行率数据条）/ 存钱目标 / **校验表**（明细 vs 月度 vs 分类三方勾稽、期初+本期-期末、账户余额合计、借贷平衡，每项公式给差额与「✓ 平 / ✗ 差 X」结论，差额非零标红）。导出选项：时间范围（本月/今年/全部/自定义）、包含哪些表、金额格式（¥/纯数字/千分位）、公式版/数值版、表名前缀、纸张 A4/Letter、纵横向、预留空行数、可选锁定公式单元格（防误改，非加密）、文档属性；全部设置记住。**汇总全部是真公式**（SUMIFS / COUNTIFS 引用明细表），改一笔金额自动重算。排版：表头样式、金额格式、冻结首行、自动筛选、边框、合计行、每表打印标题/页边距/打印区域/页眉页脚页码。也可下载 CSV、PDF 报表
 - **键盘快捷键**：Ctrl+S 导出 Excel、Ctrl+N 记一笔、/ 聚焦一句话记账；金额输入支持算式（如 35+12*2）；日期快捷（今天/昨天/本月初）
 - **完整备份 / 恢复**：包含全部账本、账户、预算、目标、周期、借贷、规则；兼容 v1 旧备份
 - **隐藏金额开关、深色模式、本地密码锁**（PIN 哈希存储；这是本地防窥，不是强加密，数据本身没有加密）
@@ -80,22 +80,10 @@ Windows 版的账本数据保存在本机数据文件 `%AppData%\AutoLedger\data
 - [x] Excel 细节全集：4 种导出预设、凭证号/累计结余/大写金额/下拉校验/条件格式/原生图表/报销单/发票台账/预算执行/打印与保护选项
 - [x] 导入兼容最宽：合并/多行/无表头、年月日分列、大写金额、横向月份表、期初/合计行、列映射模板、粘贴导入、校验报告
 - [x] 带公式的 Excel 导出（改金额汇总自动重算）+ 自制表格导入（分列/正负/借贷、多工作表）
+- [x] 计算防错：金额一律按分整数运算（入账四舍五入到分、求和走分整数）；导出前自检（勾稽不平/金额为空/日期异常/发票号重复/负余额账户先弹窗列明确认）；修改留痕操作日志（编辑/删除/改分类/清空记录时间与修改前后，只存本机，导出可选附日志表）；独立计算审计回归测试（已知答案数据集 + LibreOffice 真实公式重算，差额全为 0.00）
 - [ ] 扫描件发票 OCR
 - [ ] macOS 版打包
 
 ## 协议
 
 MIT
-
-## English
-
-AutoLedger is a local-first, open-source bookkeeping app. Everything runs on your own device — no account, no upload, works offline / on intranet PCs.
-
-- **Windows**: double-click `自动做账.exe` (standalone window, no install). **Web**: open `auto-bookkeeping.html` in any browser.
-- **10 languages**: Simplified Chinese, Traditional Chinese, English, Vietnamese, Malay, Indonesian, French, Japanese, Russian, Spanish. Chinese and Vietnamese are carefully proofread with local accounting terms; Vietnamese uses dot thousand separators, comma decimals and dd/mm/yyyy dates, including in Excel exports.
-- **Excel export with live formulas**: 4 style presets (standard ledger / cash journal / bank statement / simple ledger), monthly voucher numbers, running-balance formulas, Chinese uppercase amount column (Chinese exports only), dropdown validation with reserved blank rows for continuing in Excel, conditional formatting (large expenses, pending reimbursement, negative balance, duplicate rows), native charts, annual summary, account flow, reimbursement sheet with signature lines, invoice ledger, budget execution with data bars, print setup and optional sheet protection. Edit any amount in Excel and all summaries recalculate.
-- **Widest-format import**: merged/two-row/no headers (inferred), split year-month-day columns, many date/amount formats (parenthesized negatives, red-font negatives, Chinese uppercase amounts, ten-thousand unit), opening-balance and total rows, horizontal month tables transposed, unrecognized columns kept in notes, column-mapping UI with saved templates, paste-from-Excel import, and a validation report before confirming. CSV auto-detects GBK/UTF-8 and comma/semicolon/tab delimiters. Chinese/English/Vietnamese (incl. no-accent) headers recognized.
-- Plus: one-sentence entry, WeChat/Alipay/bank statement import, e-invoice PDF recognition, multi-account, credit cards, budgets, recurring bills, savings goals, loans, reports, multi-book, dark mode, local PIN lock.
-- Not included (by design): cloud sync, direct bank connections, scanned-invoice OCR, tax filing.
-
-MIT licensed. Developer: Cheng (Cay) · https://cillicay.eu.cc · chengzihang0531@gmail.com

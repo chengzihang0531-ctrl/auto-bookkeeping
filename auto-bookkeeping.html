@@ -326,6 +326,12 @@
     <div class="empty" id="empty" hidden>还没有账目。<br>在上面输入一句话记账，或导入账单文件，或先载入示例数据。</div>
   </section>
 
+  <details class="card">
+    <summary>🧾 操作日志（修改留痕）</summary>
+    <div class="body"><div id="opLogList"></div>
+    <p class="hint">编辑、删除、改分类、清空都会记录时间与修改前后内容，只存本机；导出 Excel 时可选附带操作日志表。</p></div>
+  </details>
+
   <footer>数据只保存在这台设备里。换电脑前请先「备份账本」。<br>自动做账 AutoLedger · MIT 开源协议 <button class="ghost small" id="exitBtn" hidden>退出软件</button></footer>
 </div>
 <div id="toast"></div>
@@ -502,7 +508,19 @@ function defaultAccounts(){return[
   {id:"alipay",name:"支付宝",type:"支付宝",initial:0},
   {id:"wechat",name:"微信",type:"微信",initial:0}
 ]}
-function emptyState(){return{txs:[],learned:{},budget:0,accounts:defaultAccounts(),catBudgets:{},recurring:[],goals:[],loans:[],customCats:{in:[],out:[]},rules:[]}}
+function emptyState(){return{txs:[],learned:{},budget:0,accounts:defaultAccounts(),catBudgets:{},recurring:[],goals:[],loans:[],customCats:{in:[],out:[]},rules:[],opLog:[],openingApplied:{}}}
+/* ===== 金额一律按分整数运算：入账即四舍五入到分，求和走分整数，0.1 类浮点误差不进账 ===== */
+function toCents(n){n=Number(n);if(!isFinite(n))return 0;const sign=n<0?-1:1;
+  return sign*Math.round((Math.abs(n)+1e-9)*100)}
+function round2(n){return toCents(n)/100}
+function sumAmt(list,fn){let c=0;for(const x of list)c+=toCents(fn?fn(x):x);return c/100}
+function logOp(action,detail,before,after){
+  if(!Array.isArray(S.opLog))S.opLog=[];
+  S.opLog.push({time:new Date().toISOString(),action,detail:detail||"",
+    before:before===undefined?"":before,after:after===undefined?"":after});
+  if(S.opLog.length>2000)S.opLog=S.opLog.slice(-2000);
+}
+function txSummary(t){return t.date+" "+t.desc+" "+(t.type==="in"?"+":t.type==="out"?"-":"⇄")+round2(t.amount).toFixed(2)+" "+t.cat}
 let books=JSON.parse(localStorage.getItem("autoldger_books")||"null")||[{id:"default",name:"个人账本"}];
 let currentBookId=localStorage.getItem("autoldger_current_book")||"default";
 if(!books.some(b=>b.id===currentBookId))currentBookId=books[0].id;
@@ -559,7 +577,7 @@ function guessType(desc,amount){
 }
 function addTx(date,desc,amount,type,source,opts){
   opts=opts||{};
-  amount=Math.abs(Number(amount));
+  amount=round2(Math.abs(Number(amount)));
   if(!amount||isNaN(amount))return false;
   desc=(desc||"未命名").trim()||"未命名";
   const key=opts.key||(date+"|"+amount.toFixed(2)+"|"+desc+"|"+type);
@@ -571,7 +589,7 @@ function addTx(date,desc,amount,type,source,opts){
     tags:opts.tags||[],note:opts.note||"",reimburse:!!opts.reimburse};
   if(opts.toAccountId)tx.toAccountId=opts.toAccountId;
   if(opts.invoiceNo)tx.invoiceNo=opts.invoiceNo;
-  if(opts.tax!=null)tx.tax=opts.tax;
+  if(opts.tax!=null)tx.tax=round2(opts.tax);
   txs.push(tx);
   return true;
 }
@@ -582,10 +600,24 @@ function addTransfer(date,amount,fromId,toId,desc,opts){
 /* 一句话记账 */
 function quickAdd(){
   const raw=$("quick").value.trim();if(!raw)return;
-  const m=raw.match(/-?\d+(?:\.\d+)?/);
-  if(!m){toast("没找到金额，试试这样写：午饭 35");return}
-  const amount=Math.abs(parseFloat(m[0]));
-  let desc=raw.replace(m[0],"").replace(/[¥￥元块钱]/g,"").trim()||"记账";
+  let amount=null,matched="";
+  const exprM=raw.match(/(\d+(?:\.\d+)?(?:\s*[+\-*\/]\s*\d+(?:\.\d+)?)+)\s*(?:元|块钱|块)?\s*$/);
+  const unitM=raw.match(/(\d+(?:\.\d+)?)\s*(?:万元|元|块钱|块)/);
+  if(exprM&&typeof evalAmountExpr==="function"){const v=evalAmountExpr(exprM[1]);if(!isNaN(v)){amount=Math.abs(v);matched=exprM[0]}}
+  if(amount===null&&unitM){amount=parseFloat(unitM[1])*(/万元/.test(unitM[0])?10000:1);matched=unitM[0]}
+  if(amount===null){
+    const nums=[...raw.matchAll(/-?\d+(?:\.\d+)?/g)].filter(m=>{
+      const after=raw.slice(m.index+m[0].length);
+      if(/^[个只件瓶盒包份人次张台部辆斤克升米岁号日月年]/.test(after))return false; /* 数量/日期不是金额 */
+      if(/^\d{4}$/.test(m[0])&&/年/.test(after))return false;
+      return true;
+    });
+    if(!nums.length){toast("没找到金额，试试这样写：午饭 35");return}
+    const m=nums[nums.length-1];amount=Math.abs(parseFloat(m[0]));matched=m[0];
+  }
+  amount=round2(amount);
+  if(!amount){toast("没找到金额，试试这样写：午饭 35");return}
+  let desc=raw.replace(matched,"").replace(/[¥￥]/g,"").trim()||"记账";
   let date=today();
   if(/昨天/.test(desc)){const d=new Date();d.setDate(d.getDate()-1);date=fmtDate(d);desc=desc.replace("昨天","").trim()}
   if(/前天/.test(desc)){const d=new Date();d.setDate(d.getDate()-2);date=fmtDate(d);desc=desc.replace("前天","").trim()}
@@ -631,15 +663,7 @@ function normDate(s){
 }
 /* 导入识别：面向自制表格的常见结构——收入/支出分列、单金额列带正负、借方/贷方分列
    （现金/银行日记账习惯：借方=收入，贷方=支出）；表头可不在第一行。全部本地解析。 */
-function parseMoney(v){
-  if(v===null||v===undefined)return NaN;
-  let t=String(v).trim().replace(/[¥￥,\s]/g,"").replace(/元$/,"");
-  if(!t||t==="-"||t==="—")return NaN;
-  let neg=false;
-  if(/^\(.*\)$/.test(t)){neg=true;t=t.slice(1,-1)}
-  const n=parseFloat(t);
-  return isNaN(n)?NaN:(neg?-Math.abs(n):n);
-}
+function parseMoney(v){return parseMoneyX(v)}
 function findColX(header,names,used){
   const norm=h=>String(h||"").replace(/\s/g,"");
   for(const exact of [true,false]){
@@ -928,7 +952,7 @@ fileInput.onchange=()=>{handleFiles(fileInput.files);fileInput.value=""};
 let invoiceFiles=[];
 function parseInvoiceText(text){
   const t=String(text||"").replace(/[ \t]+/g," ");
-  const num=s=>s?parseFloat(String(s).replace(/,/g,"")):null;
+  const num=s=>s?round2(parseFloat(String(s).replace(/,/g,""))):null;
   const pick=re=>{const m=t.match(re);return m?m[1].trim():null};
   const invoiceNo=pick(/发票号码[:：]?\s*(\d{8,20})/)||pick(/发票号[:：]?\s*(\d{8,20})/);
   let date=null;
@@ -1193,11 +1217,11 @@ function buildXLSX(){
       trExact(accountName(t.accountId)),t.type==="transfer"?trExact(accountName(t.toAccountId)):"",
       (t.tags||[]).join(","),t.note||"",xlCell(t.reimburse?trExact("是"):"",XL.center),
       trExact(t.source),t.invoiceNo||"",t.tax!=null?Number(t.tax):null])];
-  const tin=list.filter(t=>t.type==="in"&&isCounted(t)).reduce((s,t)=>s+t.amount,0);
-  const tout=list.filter(t=>t.type==="out"&&isCounted(t)).reduce((s,t)=>s+t.amount,0);
-  const tTransfer=list.filter(t=>t.type==="transfer").reduce((s,t)=>s+t.amount,0);
-  const tTax=list.reduce((s,t)=>s+(Number(t.tax)||0),0);
-  const r2=v=>Math.round(v*100)/100;
+  const tin=sumAmt(list.filter(t=>t.type==="in"&&isCounted(t)),t=>t.amount);
+  const tout=sumAmt(list.filter(t=>t.type==="out"&&isCounted(t)),t=>t.amount);
+  const tTransfer=sumAmt(list.filter(t=>t.type==="transfer"),t=>t.amount);
+  const tTax=sumAmt(list,t=>Number(t.tax)||0);
+  const r2=round2;
   detail.push([trExact("合计"),"","","",
     xlFormula("SUMIFS("+rng("E")+","+rng("C")+","+noTransferCat+")",r2(tin),XL.totalMoney),
     xlFormula("SUMIFS("+rng("F")+","+rng("C")+","+noTransferCat+")",r2(tout),XL.totalMoney),
@@ -1208,8 +1232,16 @@ function buildXLSX(){
     xlFormula("E"+totalRow+"-F"+totalRow,r2(tin-tout),XL.totalMoney),
     "","","","","","","","","",""]);
   const months={};
-  list.filter(isCounted).forEach(t=>{const m=t.date.slice(0,7);months[m]=months[m]||{in:0,out:0,n:0};months[m][t.type==="in"?"in":"out"]+=t.amount;months[m].n++});
-  const monthKeys=Object.keys(months).sort();
+  list.filter(isCounted).forEach(t=>{const m=t.date.slice(0,7);months[m]=months[m]||{in:0,out:0,n:0};const mk2=t.type==="in"?"in":"out";months[m][mk2]=(toCents(months[m][mk2])+toCents(t.amount))/100;months[m].n++});
+  let monthKeys=Object.keys(months).sort();
+  if(monthKeys.length){ /* 连续月份，续记新月份也有行可落 */
+    const [sy,sm]=monthKeys[0].split("-").map(Number),[ey,em]=monthKeys[monthKeys.length-1].split("-").map(Number);
+    const all=[];let y=sy,m=sm;
+    let endY=ey,endM=em+3;if(endM>12){endM-=12;endY++} /* 预留未来 3 个月供续记 */
+    while(y<endY||(y===endY&&m<=endM)){const k=y+"-"+String(m).padStart(2,"0");all.push(k);
+      if(!months[k])months[k]={in:0,out:0,n:0};m++;if(m>12){m=1;y++}}
+    monthKeys=all;
+  }
   const monthly=[["月份","收入","支出","结余","笔数"],
     ...monthKeys.map((m,i)=>{
       const r=i+2,v=months[m];
@@ -1271,7 +1303,7 @@ function buildXLSX(){
     const rows=[["分类","每月预算","本月已用","剩余"],
       ...catBudgetStatus(m).map((r,i)=>{
         const row=i+2;
-        return [trExact(r.cat),r.budget,
+        return [trExact(r.cat),round2(r.budget),
           xlFormula("SUMIFS("+rng("F")+","+rng("C")+",$A"+row+","+rng("A")+',">="&DATE('+yy+","+mm+",1),"+rng("A")+',"<"&EDATE(DATE('+yy+","+mm+",1),1))",
                     r2(r.used),i%2?XL.moneyAlt:XL.money),
           xlFormula("$B"+row+"-$C"+row,r2(r.left),i%2?XL.moneyAlt:XL.money)];
@@ -1282,7 +1314,7 @@ function buildXLSX(){
     const rows=[["目标","目标金额","已存","还差","截止日期","进度"],
       ...S.goals.map((g,i)=>{
         const row=i+2;
-        return [g.name,g.target,g.saved,
+        return [g.name,round2(g.target),round2(g.saved),
           xlFormula("MAX(0,$B"+row+"-$C"+row+")",r2(Math.max(0,g.target-g.saved)),i%2?XL.moneyAlt:XL.money),
           g.deadline?xlDateCell(g.deadline,i%2?XL.dateAlt:XL.date):"",
           xlFormula('IF($B'+row+'=0,"",$C'+row+'/$B'+row+')',g.target?Math.round(g.saved/g.target*10000)/10000:0,i%2?XL.percentAlt:XL.percent)];
@@ -1349,39 +1381,40 @@ $("restoreFile").onchange=async()=>{
   catch(e){toast("这个备份文件读不了")}
   $("restoreFile").value="";
 };
-$("clearBtn").onclick=()=>{if(confirm("确定清空全部账目吗？建议先备份。")){txs=[];save();render();toast("账本已清空")}};
-$("budgetBtn").onclick=()=>{budget=Number($("budget").value)||0;save();render();toast(budget?"总预算已保存：每月 "+fmt(budget):"总预算已取消")};
+$("clearBtn").onclick=()=>{if(confirm("确定清空全部账目吗？建议先备份。")){logOp("清空账目",txs.length+" 笔","","");txs=[];save();render();toast("账本已清空")}};
+$("budgetBtn").onclick=()=>{budget=round2($("budget").value);save();render();toast(budget?"总预算已保存：每月 "+fmt(budget):"总预算已取消")};
 $("month").onchange=()=>{showAll=false;render()};
 $("allMonthBtn").onclick=()=>{showAll=true;render()};
 $("search").oninput=render;$("typeFilter").onchange=render;$("catFilter").onchange=render;
 /* ===== v2 功能：账户 / 预算 / 周期 / 目标 / 借贷 / 规则 / 账本 / 设置 ===== */
 function accountBalance(acc){
-  let bal=Number(acc.initial)||0;
+  let cents=toCents(acc.initial);
   for(const t of txs){
-    if(t.type==="in"&&t.accountId===acc.id)bal+=t.amount;
-    else if(t.type==="out"&&t.accountId===acc.id)bal-=t.amount;
+    if(t.type==="in"&&t.accountId===acc.id)cents+=toCents(t.amount);
+    else if(t.type==="out"&&t.accountId===acc.id)cents-=toCents(t.amount);
     else if(t.type==="transfer"){
-      if(t.accountId===acc.id)bal-=t.amount;
-      if(t.toAccountId===acc.id)bal+=t.amount;
+      if(t.accountId===acc.id)cents-=toCents(t.amount);
+      if(t.toAccountId===acc.id)cents+=toCents(t.amount);
     }
   }
-  return Math.round(bal*100)/100;
+  return cents/100;
 }
 function loanTotals(){
   let receivable=0,payable=0;
-  for(const l of S.loans){if(l.settled)continue;if(l.dir==="out")receivable+=l.amount;else payable+=l.amount}
-  return{receivable,payable};
+  for(const l of S.loans){if(l.settled)continue;if(l.dir==="out")receivable+=toCents(l.amount);else payable+=toCents(l.amount)}
+  return{receivable:receivable/100,payable:payable/100};
 }
 function netWorth(){
   let assets=0,liabilities=0;
-  for(const a of S.accounts){const b=accountBalance(a);if(b>=0)assets+=b;else liabilities+=-b}
-  const lt=loanTotals();assets+=lt.receivable;liabilities+=lt.payable;
-  return{assets,liabilities,net:assets-liabilities};
+  for(const a of S.accounts){const b=toCents(accountBalance(a));if(b>=0)assets+=b;else liabilities+=-b}
+  const lt=loanTotals();assets+=toCents(lt.receivable);liabilities+=toCents(lt.payable);
+  return{assets:assets/100,liabilities:liabilities/100,net:(assets-liabilities)/100};
 }
 function catBudgetStatus(month){
   return Object.entries(S.catBudgets).map(([cat,b])=>{
-    const used=txs.filter(t=>t.type==="out"&&t.cat===cat&&t.date.startsWith(month)).reduce((s,t)=>s+t.amount,0);
-    return{cat,budget:Number(b)||0,used,left:(Number(b)||0)-used};
+    const used=sumAmt(txs.filter(t=>t.type==="out"&&t.cat===cat&&t.date.startsWith(month)),t=>t.amount);
+    const budgetAmt=round2(b);
+    return{cat,budget:budgetAmt,used,left:(toCents(budgetAmt)-toCents(used))/100};
   }).sort((a,b)=>b.used-a.used);
 }
 function advanceDate(dateStr,freq){
@@ -1408,15 +1441,15 @@ function generateRecurring(upto){
   return made;
 }
 function addGoal(name,target,saved,deadline){
-  const g={id:uid(),name,target:Number(target)||0,saved:Number(saved)||0,deadline:deadline||""};
+  const g={id:uid(),name,target:round2(target),saved:round2(saved),deadline:deadline||""};
   S.goals.push(g);save();return g;
 }
 function depositGoal(id,amount){
   const g=S.goals.find(x=>x.id===id);if(!g)return false;
-  g.saved=Math.round((g.saved+Number(amount))*100)/100;save();return true;
+  g.saved=(toCents(g.saved)+toCents(amount))/100;save();return true;
 }
 function addLoan(person,dir,amount,date,due){
-  const l={id:uid(),person,dir,amount:Number(amount)||0,date:date||today(),due:due||"",settled:false};
+  const l={id:uid(),person,dir,amount:round2(Math.abs(Number(amount)||0)),date:date||today(),due:due||"",settled:false};
   S.loans.push(l);save();return l;
 }
 function settleLoan(id){const l=S.loans.find(x=>x.id===id);if(!l)return false;l.settled=true;save();return true}
@@ -1431,8 +1464,9 @@ function applyRulesToExisting(){
   return changed;
 }
 function addSplitTx(date,desc,total,type,parts,opts){
-  const sum=parts.reduce((s,p)=>s+p.amount,0);
-  if(Math.abs(sum-total)>0.01)return{ok:false,msg:"拆分合计 "+fmtRaw(sum)+" 不等于总金额 "+fmtRaw(total)};
+  parts=parts.map(p=>({cat:p.cat,amount:round2(p.amount)}));
+  const sumCents=parts.reduce((s,p)=>s+toCents(p.amount),0),totalCents=toCents(total);
+  if(sumCents!==totalCents)return{ok:false,msg:"拆分合计 "+fmtRaw(sumCents/100)+" 不等于总金额 "+fmtRaw(totalCents/100)+"，差 "+fmtRaw((totalCents-sumCents)/100)+"，请改到分毫不差"};
   let n=0;
   for(const p of parts){
     if(addTx(date,desc+"（拆分）",p.amount,type,"拆分",Object.assign({},opts,{cat:p.cat,allowDup:true,key:"split:"+uid()}))===true)n++;
@@ -1441,10 +1475,12 @@ function addSplitTx(date,desc,total,type,parts,opts){
 }
 function addAATx(date,desc,total,people,opts,recordReceivable){
   people=Math.max(2,Math.floor(people)||2);
-  const own=Math.round(total/people*100)/100;
+  total=round2(total);
+  /* 自己那份四舍五入到分，余数全部进待收：own+待收=总金额，分毫不差 */
+  const own=Math.round(toCents(total)/people)/100;
   const res=addTx(date,desc+"（AA "+people+" 人，自己那份）",own,"out","AA分摊",Object.assign({},opts,{allowDup:true,key:"aa:"+uid()}));
   let loan=null;
-  if(recordReceivable&&total-own>0)loan=addLoan(desc||"AA同伴","out",Math.round((total-own)*100)/100,date,"");
+  if(recordReceivable&&toCents(total)-toCents(own)>0)loan=addLoan(desc||"AA同伴","out",(toCents(total)-toCents(own))/100,date,"");
   save();return{ok:res===true,own,loan};
 }
 function createBook(name){
@@ -1478,19 +1514,20 @@ function forecast(){
   for(const m of months){
     const list=txs.filter(t=>isCounted(t)&&t.date.startsWith(m)&&t.source!=="周期账单");
     if(list.length)activeMonths++;
-    inSum+=list.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0);
-    outSum+=list.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0);
+    inSum+=sumAmt(list.filter(t=>t.type==="in"),t=>t.amount);
+    outSum+=sumAmt(list.filter(t=>t.type==="out"),t=>t.amount);
   }
   const div=Math.max(1,activeMonths);
-  const avgIn=inSum/div,avgOut=outSum/div;
+  const avgIn=round2(inSum/div),avgOut=round2(outSum/div);
   let recIn=0,recOut=0;
   for(const r of S.recurring){
     if(r.active===false)continue;
-    const monthly=r.freq==="weekly"?r.amount*52/12:r.freq==="yearly"?r.amount/12:r.amount;
+    const monthly=round2(r.freq==="weekly"?r.amount*52/12:r.freq==="yearly"?r.amount/12:r.amount);
     if(r.type==="in")recIn+=monthly;else recOut+=monthly;
   }
-  const predictedIn=avgIn+recIn,predictedOut=avgOut+recOut;
-  const predictedBalance=predictedIn-predictedOut;
+  recIn=round2(recIn);recOut=round2(recOut);
+  const predictedIn=round2(avgIn+recIn),predictedOut=round2(avgOut+recOut);
+  const predictedBalance=(toCents(predictedIn)-toCents(predictedOut))/100;
   return{avgIn,avgOut,recIn,recOut,predictedIn,predictedOut,predictedBalance,
     text:predictedBalance>=0?"按这个节奏，下个月大概能剩下 "+fmt(predictedBalance)+"，没问题。":"按这个节奏，下个月大概会超支 "+fmt(predictedBalance)+"，建议提前收一收大额支出。"};
 }
@@ -1506,8 +1543,8 @@ function trendData(n){
   return monthKeysBack(n).map(m=>{
     const list=txs.filter(t=>isCounted(t)&&t.date.startsWith(m));
     return{month:m,
-      income:list.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0),
-      expense:list.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0)};
+      income:sumAmt(list.filter(t=>t.type==="in"),t=>t.amount),
+      expense:sumAmt(list.filter(t=>t.type==="out"),t=>t.amount)};
   });
 }
 function trendSVG(data){
@@ -1525,7 +1562,7 @@ function trendSVG(data){
     '<line x1="'+pad+'" y1="'+(H-40)+'" x2="'+(W-pad)+'" y2="'+(H-40)+'" stroke="currentColor" opacity=".25"/></svg>';
 }
 function donutSVG(entries){
-  const total=entries.reduce((s,e)=>s+e[1],0);
+  const total=sumAmt(entries,e=>e[1]);
   if(!total)return '<p class="hint">这个月还没有支出。</p>';
   const R=70,C=2*Math.PI*R;let offset=0,segs="";
   entries.forEach(([name,v],i)=>{
@@ -1544,7 +1581,7 @@ function calendarHTML(month){
   const startDow=(first.getDay()+6)%7; /* 周一开头 */
   const daily={};
   txs.filter(t=>t.type==="out"&&isCounted(t)&&t.date.startsWith(month))
-    .forEach(t=>{const d=Number(t.date.slice(8,10));daily[d]=(daily[d]||0)+t.amount});
+    .forEach(t=>{const d=Number(t.date.slice(8,10));daily[d]=((toCents(daily[d]||0)+toCents(t.amount))/100)});
   const max=Math.max(1,...Object.values(daily));
   let html='<div class="cal">'+["一","二","三","四","五","六","日"].map(d=>'<div class="dow">周'+d+'</div>').join("");
   for(let i=0;i<startDow;i++)html+='<div></div>';
@@ -1724,13 +1761,21 @@ function renderRulesCats(){
     delete learned[b.dataset.learnedDel];save();render();toast("已忘掉这条习惯");
   });
 }
+function renderOpLog(){
+  const host=$("opLogList");if(!host)return;
+  const log=Array.isArray(S.opLog)?S.opLog:[];
+  host.innerHTML=log.length?[...log].slice(-50).reverse().map(e=>
+    '<div class="item"><span>'+esc(String(e.time||"").slice(0,19).replace("T"," "))+' · <b>'+esc(e.action)+'</b> '+esc(e.detail||"")+'</span>'+
+    '<span class="sub">'+esc(e.before||"")+(e.before||e.after?" → ":"")+esc(e.after||"")+'</span></div>').join("")
+    :'<p class="hint">还没有修改记录。编辑、删除账目会在这里留痕，只存本机。</p>';
+}
 function renderCharts(month,cats){
   $("trendChart").innerHTML=trendSVG(trendData(Number($("trendRange").value)||6));
   $("donutChart").innerHTML=donutSVG(cats.slice(0,10));
   $("calendarBox").innerHTML=calendarHTML(month);
   const years={};
   txs.filter(isCounted).forEach(t=>{const y=t.date.slice(0,4);years[y]=years[y]||{in:0,out:0,n:0};
-    years[y][t.type==="in"?"in":"out"]+=t.amount;years[y].n++});
+    const k=t.type==="in"?"in":"out";years[y][k]=(toCents(years[y][k])+toCents(t.amount))/100;years[y].n++});
   const yRows=Object.entries(years).sort().reverse();
   $("yearlySummary").innerHTML=yRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>年份</th><th class="amt">收入</th><th class="amt">支出</th><th class="amt">结余</th><th class="amt">笔数</th></tr></thead><tbody>'+
     yRows.map(([y,v])=>'<tr><td>'+y+'</td><td class="amt in">'+fmt(v.in)+'</td><td class="amt out">'+fmt(v.out)+'</td><td class="amt">'+(v.in-v.out<0?"-":"")+fmt(v.in-v.out)+'</td><td class="amt">'+v.n+'</td></tr>').join("")+
@@ -1759,10 +1804,12 @@ $("formBtn").onclick=()=>{
     note:$("fNote").value.trim(),reimburse:$("fReimburse").checked,cat:$("fCat").value};
   if(editingId){
     const t=txs.find(x=>String(x.id)===String(editingId));
-    if(t){Object.assign(t,{date,desc:desc||t.desc,amount,type,cat:type==="transfer"?"转账":opts.cat,
+    if(t){const before=txSummary(t);
+      Object.assign(t,{date,desc:desc||t.desc,amount:round2(amount),type,cat:type==="transfer"?"转账":opts.cat,
       accountId:opts.accountId,tags:opts.tags,note:opts.note,reimburse:opts.reimburse});
       if(type==="transfer")t.toAccountId=$("fToAccount").value;else delete t.toAccountId;
-      t.key=date+"|"+amount.toFixed(2)+"|"+t.desc+"|"+type;}
+      t.key=date+"|"+round2(amount).toFixed(2)+"|"+t.desc+"|"+type;
+      logOp("编辑账目",t.desc,before,txSummary(t));}
     save();resetForm();render();toast("账目已更新");return;
   }
   if(type==="transfer"){
@@ -1808,8 +1855,8 @@ function copyTx(id){
 }
 $("accountBtn").onclick=()=>{
   const name=$("aName").value.trim();if(!name){toast("先填账户名");return}
-  const data={name,type:$("aType").value,initial:Number($("aInitial").value)||0,
-    creditLimit:Number($("aLimit").value)||0,repayDay:Number($("aRepayDay").value)||0};
+  const data={name,type:$("aType").value,initial:round2($("aInitial").value),
+    creditLimit:round2($("aLimit").value),repayDay:Number($("aRepayDay").value)||0};
   if(editingAccountId){Object.assign(S.accounts.find(a=>a.id===editingAccountId)||{},data);editingAccountId=null;
     $("accountBtn").textContent="添加账户";$("cancelAccountBtn").hidden=true;toast("账户已更新")}
   else{S.accounts.push(Object.assign({id:uid()},data));toast("账户已添加")}
@@ -1820,7 +1867,7 @@ $("cancelAccountBtn").onclick=()=>{editingAccountId=null;$("accountBtn").textCon
 $("catBudgetBtn").onclick=()=>{
   const cat=$("cbCat").value,amt=Number($("cbAmount").value);
   if(!cat||!amt||amt<=0){toast("选分类并填每月预算");return}
-  S.catBudgets[cat]=amt;$("cbAmount").value="";save();render();toast("「"+cat+"」每月预算 "+fmt(amt));
+  S.catBudgets[cat]=round2(amt);$("cbAmount").value="";save();render();toast("「"+cat+"」每月预算 "+fmt(amt));
 };
 $("customCatBtn").onclick=()=>{
   const name=$("ccName").value.trim(),type=$("ccType").value;
@@ -1840,7 +1887,7 @@ $("applyRulesBtn").onclick=()=>{const n=applyRulesToExisting();render();toast(n?
 $("recurringBtn").onclick=()=>{
   const name=$("rName").value.trim(),amount=Number($("rAmount").value);
   if(!name||!amount||amount<=0){toast("填名称和金额");return}
-  S.recurring.push({id:uid(),name,amount,type:$("rType").value,cat:$("rCat").value,
+  S.recurring.push({id:uid(),name,amount:round2(amount),type:$("rType").value,cat:$("rCat").value,
     accountId:$("rAccount").value||defaultAccountId(),freq:$("rFreq").value,
     nextDate:$("rNext").value||today(),active:true});
   $("rName").value="";$("rAmount").value="";
@@ -1874,6 +1921,7 @@ $("deleteSelectedBtn").onclick=()=>{
   const ids=[...document.querySelectorAll(".selTx:checked")].map(c=>c.dataset.id);
   if(!ids.length){toast("先勾选要删除的账目");return}
   if(!confirm("删除选中的 "+ids.length+" 笔账目？"))return;
+  txs.filter(t=>ids.includes(String(t.id))).forEach(t=>logOp("删除账目",t.desc,txSummary(t),""));
   txs=txs.filter(t=>!ids.includes(String(t.id)));save();render();toast("已删除 "+ids.length+" 笔");
 };
 $("deleteFilteredBtn").onclick=()=>{
@@ -1881,6 +1929,7 @@ $("deleteFilteredBtn").onclick=()=>{
   if(!rows.length){toast("当前筛选结果是空的");return}
   if(!confirm("删除当前筛选出的全部 "+rows.length+" 笔账目？建议先备份。"))return;
   const ids=new Set(rows.map(t=>String(t.id)));
+  rows.forEach(t=>logOp("删除账目",t.desc,txSummary(t),""));
   txs=txs.filter(t=>!ids.has(String(t.id)));save();render();toast("已删除 "+rows.length+" 笔");
 };
 $("bookSelect").onchange=()=>{
@@ -1950,11 +1999,11 @@ function filteredRows(){
 function render(){
   const list=currentList();
   const counted=list.filter(isCounted);
-  const income=counted.filter(t=>t.type==="in").reduce((s,t)=>s+t.amount,0);
-  const expense=counted.filter(t=>t.type==="out").reduce((s,t)=>s+t.amount,0);
-  const balance=income-expense;
+  const income=sumAmt(counted.filter(t=>t.type==="in"),t=>t.amount);
+  const expense=sumAmt(counted.filter(t=>t.type==="out"),t=>t.amount);
+  const balance=(toCents(income)-toCents(expense))/100;
   const days=new Set(counted.map(t=>t.date)).size||1;
-  const reimburseSum=txs.filter(t=>t.reimburse&&t.type==="out").reduce((s,t)=>s+t.amount,0);
+  const reimburseSum=sumAmt(txs.filter(t=>t.reimburse&&t.type==="out"),t=>t.amount);
   $("stats").innerHTML=[
     ["收入",fmt(income),"in"],["支出",fmt(expense),"out"],
     ["结余",(balance<0?"-":"")+fmt(balance),balance>=0?"in":"out"],
@@ -1962,7 +2011,7 @@ function render(){
     ["待报销合计",fmt(reimburseSum),""]
   ].map(s=>'<div class="stat"><div class="label">'+s[0]+'</div><div class="value '+s[2]+'">'+s[1]+'</div></div>').join("");
   const byCat={};
-  counted.filter(t=>t.type==="out").forEach(t=>byCat[t.cat]=(byCat[t.cat]||0)+t.amount);
+  counted.filter(t=>t.type==="out").forEach(t=>byCat[t.cat]=((toCents(byCat[t.cat]||0)+toCents(t.amount))/100));
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
   const max=cats.length?cats[0][1]:1;
   $("cats").innerHTML=cats.length?cats.map(([c,v])=>
@@ -1981,13 +2030,13 @@ function render(){
     if(big)tips.push("有一笔明显偏大的支出："+big.date+"「"+esc(big.desc)+"」"+fmt(big.amount)+"，是平均每笔的 "+Math.round(big.amount/avg)+" 倍。");
   }
   const merchant={};
-  outs.forEach(t=>{const k=t.desc.split("·")[0].trim();merchant[k]=(merchant[k]||0)+t.amount});
+  outs.forEach(t=>{const k=t.desc.split("·")[0].trim();merchant[k]=((toCents(merchant[k]||0)+toCents(t.amount))/100)});
   const topM=Object.entries(merchant).sort((a,b)=>b[1]-a[1])[0];
   if(topM&&outs.length>=3)tips.push("花钱最多的地方是「"+esc(topM[0])+"」，共 "+fmt(topM[1])+"。");
   if(!showAll&&$("month").value){
     const [y,m]=$("month").value.split("-").map(Number);
     const prev=new Date(y,m-2,1),pm=prev.getFullYear()+"-"+String(prev.getMonth()+1).padStart(2,"0");
-    const prevExp=txs.filter(t=>t.type==="out"&&isCounted(t)&&t.date.startsWith(pm)).reduce((s,t)=>s+t.amount,0);
+    const prevExp=sumAmt(txs.filter(t=>t.type==="out"&&isCounted(t)&&t.date.startsWith(pm)),t=>t.amount);
     if(prevExp>0){const diff=expense-prevExp;tips.push("和上月比，支出"+(diff>=0?"多了 ":"少了 ")+fmt(diff)+"（上月 "+fmt(prevExp)+"）。")}
   }
   const monthForBudget=showAll||!$("month").value?today().slice(0,7):$("month").value;
@@ -2001,7 +2050,7 @@ function render(){
   if(uncat)tips.push("有 "+uncat+" 笔还没分准类，在下面改一次分类，软件以后会自动记住。");
   $("insights").innerHTML=tips.length?tips.map(t=>"<li>"+t+"</li>").join(""):'<li>记几笔账后，这里会自动生成分析。</li>';
   /* v2 各区域 */
-  renderAssets();renderAccounts();renderCatBudgets();renderRecurring();
+  renderAssets();renderAccounts();renderCatBudgets();renderRecurring();renderOpLog();
   renderGoals();renderLoans();renderRulesCats();
   renderCharts(monthForBudget,cats);
   /* 明细 */
@@ -2027,14 +2076,18 @@ function render(){
   $("empty").hidden=txs.length>0;
   document.querySelectorAll("select.cat").forEach(sel=>sel.onchange=()=>{
     const t=txs.find(x=>String(x.id)===sel.dataset.id);if(!t)return;
+    const beforeCat=t.cat;
     t.cat=sel.value;
     const keyword=t.desc.split("·")[0].trim().slice(0,12);
     if(keyword)learned[keyword]=sel.value;
     let changed=0;
     txs.forEach(x=>{if(x.desc.includes(keyword)&&x.type===t.type){x.cat=sel.value;changed++}});
+    logOp("修改分类",t.desc,beforeCat,sel.value);
     save();render();toast("已记住：「"+keyword+"」以后都算「"+sel.value+"」（本次更新 "+changed+" 笔）");
   });
   document.querySelectorAll("[data-del]").forEach(btn=>btn.onclick=()=>{
+    const t=txs.find(x=>String(x.id)===btn.dataset.del);
+    if(t)logOp("删除账目",t.desc,txSummary(t),"");
     txs=txs.filter(x=>String(x.id)!==btn.dataset.del);save();render();toast("已删除");
   });
   document.querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>editTx(btn.dataset.edit));
@@ -2085,9 +2138,17 @@ for(const lang in XL_NEW_TR){
   XL_NEW_KEYS.forEach((k,i)=>{if(XL_NEW_TR[lang][i])I18N[lang][k]=XL_NEW_TR[lang][i]});
 }
 _i18nRe=null;
+
+const XL_AUDIT_KEYS=["校验", "校验项目", "左值", "右值", "差额", "结论", "平", "差", "操作日志", "操作", "修改前", "修改后", "时间", "明细收入合计 = 月度汇总收入合计", "明细支出合计 = 月度汇总支出合计", "明细收入合计 = 分类汇总收入合计", "明细支出合计 = 分类汇总支出合计", "明细结余 = 年度汇总结余合计", "明细累计结余末行 = 明细结余", "账户期末合计 = 期初合计 + 本期收入 - 本期支出 + 本期转账", "账户表余额合计 = 账户流水期末合计", "资产合计 - 负债合计 = 净资产", "报销单合计 = 明细待报销支出合计", "发票台账税额合计 = 明细税额合计", "转账借贷平衡（转出合计 = 转入合计）", "导出前自检发现以下问题", "仍要导出吗？", "金额为空或不大于零", "金额不是整分", "日期异常", "日期在未来", "发票号码重复", "疑似重复账目", "转账缺少转入账户", "税额大于金额", "账目账户不存在", "账户重名，Excel 按名称汇总会合并", "账户余额为负", "勾稽不平：明细与月度汇总差额", "勾稽不平：明细与分类汇总差额", "🧾 操作日志（修改留痕）", "还没有修改记录。编辑、删除账目会在这里留痕，只存本机。", "编辑、删除、改分类、清空都会记录时间与修改前后内容，只存本机；导出 Excel 时可选附带操作日志表。", "编辑账目", "删除账目", "修改分类", "清空账目"];
+const XL_AUDIT_TR={"en": ["Check", "Check item", "Left value", "Right value", "Difference", "Result", "Balanced", "Off by", "Operation log", "Action", "Before", "After", "Time", "Detail income total = Monthly income total", "Detail expense total = Monthly expense total", "Detail income total = Category income total", "Detail expense total = Category expense total", "Detail balance = Annual balance total", "Last running balance = Detail balance", "Closing total = Opening total + Income - Expenses + Transfers", "Account balances total = Account flow closing total", "Assets - Liabilities = Net worth", "Expense claim total = Reimbursable expenses in detail", "Invoice tax total = Detail tax total", "Transfers balance (out = in)", "Pre-export check found these issues", "Export anyway?", "Amount is empty or not positive", "Amount is not exact to the cent", "Invalid date", "Date is in the future", "Duplicate invoice number", "Possible duplicate entry", "Transfer missing destination account", "Tax exceeds amount", "Entry account does not exist", "Duplicate account name — Excel sums by name and will merge them", "Account balance is negative", "Out of balance: detail vs monthly difference", "Out of balance: detail vs category difference", "🧾 Operation log (change history)", "No changes yet. Edits and deletions are logged here, stored only on this device.", "Edits, deletions, category changes and clearing are logged with time and before/after values, stored only on this device; the log sheet can be attached when exporting to Excel.", "Edit entry", "Delete entry", "Change category", "Clear entries"], "vi": ["Kiểm tra đối chiếu", "Hạng mục kiểm tra", "Giá trị trái", "Giá trị phải", "Chênh lệch", "Kết luận", "Khớp", "Lệch", "Nhật ký thao tác", "Thao tác", "Trước khi sửa", "Sau khi sửa", "Thời gian", "Tổng thu chi tiết = Tổng thu theo tháng", "Tổng chi chi tiết = Tổng chi theo tháng", "Tổng thu chi tiết = Tổng thu theo danh mục", "Tổng chi chi tiết = Tổng chi theo danh mục", "Số dư chi tiết = Tổng số dư theo năm", "Số dư lũy kế dòng cuối = Số dư chi tiết", "Tổng cuối kỳ = Tổng đầu kỳ + Thu - Chi + Chuyển khoản", "Tổng số dư tài khoản = Tổng cuối kỳ dòng tiền", "Tổng tài sản - Tổng nợ = Tài sản ròng", "Tổng bảng hoàn ứng = Tổng chi chờ hoàn ứng trong chi tiết", "Tổng thuế hóa đơn = Tổng thuế trong chi tiết", "Cân đối chuyển khoản (chuyển đi = chuyển đến)", "Kiểm tra trước khi xuất phát hiện các vấn đề sau", "Vẫn xuất chứ?", "Số tiền trống hoặc không lớn hơn 0", "Số tiền không tròn đến xu", "Ngày bất thường", "Ngày ở tương lai", "Số hóa đơn trùng", "Khoản có thể bị trùng", "Chuyển khoản thiếu tài khoản nhận", "Tiền thuế lớn hơn số tiền", "Tài khoản của khoản không tồn tại", "Tên tài khoản trùng — Excel cộng theo tên sẽ gộp lại", "Số dư tài khoản âm", "Không khớp: chênh lệch chi tiết và tổng tháng", "Không khớp: chênh lệch chi tiết và tổng danh mục", "🧾 Nhật ký thao tác (lưu vết sửa đổi)", "Chưa có sửa đổi nào. Sửa, xóa khoản sẽ lưu vết ở đây, chỉ lưu trên máy này.", "Sửa, xóa, đổi danh mục, xóa sạch đều ghi thời gian và nội dung trước/sau, chỉ lưu trên máy này; khi xuất Excel có thể kèm trang nhật ký thao tác.", "Sửa khoản", "Xóa khoản", "Đổi danh mục", "Xóa sạch khoản"], "zh-TW": ["校驗", "校驗項目", "左值", "右值", "差額", "結論", "平", "差", "操作日誌", "操作", "修改前", "修改後", "時間", "明細收入合計 = 月度匯總收入合計", "明細支出合計 = 月度匯總支出合計", "明細收入合計 = 分類匯總收入合計", "明細支出合計 = 分類匯總支出合計", "明細結餘 = 年度匯總結餘合計", "明細累計結餘末行 = 明細結餘", "帳戶期末合計 = 期初合計 + 本期收入 - 本期支出 + 本期轉帳", "帳戶表餘額合計 = 帳戶流水期末合計", "資產合計 - 負債合計 = 淨資產", "報銷單合計 = 明細待報銷支出合計", "發票台帳稅額合計 = 明細稅額合計", "轉帳借貸平衡（轉出合計 = 轉入合計）", "匯出前自檢發現以下問題", "仍要匯出嗎？", "金額為空或不大於零", "金額不是整分", "日期異常", "日期在未來", "發票號碼重複", "疑似重複帳目", "轉帳缺少轉入帳戶", "稅額大於金額", "帳目帳戶不存在", "帳戶重名，Excel 按名稱匯總會合併", "帳戶餘額為負", "勾稽不平：明細與月度匯總差額", "勾稽不平：明細與分類匯總差額", "🧾 操作日誌（修改留痕）", "還沒有修改記錄。編輯、刪除帳目會在這裡留痕，只存本機。", "編輯、刪除、改分類、清空都會記錄時間與修改前後內容，只存本機；匯出 Excel 時可選附帶操作日誌表。", "編輯帳目", "刪除帳目", "修改分類", "清空帳目"], "ms": ["Semakan", "Item semakan", "Nilai kiri", "Nilai kanan", "Perbezaan", "Keputusan", "Seimbang", "Beza", "Log operasi", "Tindakan", "Sebelum", "Selepas", "Masa", "Jumlah pendapatan terperinci = Jumlah pendapatan bulanan", "Jumlah belanja terperinci = Jumlah belanja bulanan", "Jumlah pendapatan terperinci = Jumlah pendapatan kategori", "Jumlah belanja terperinci = Jumlah belanja kategori", "Baki terperinci = Jumlah baki tahunan", "Baki berjalan terakhir = Baki terperinci", "Jumlah penutup = Jumlah pembuka + Pendapatan - Belanja + Pindahan", "Jumlah baki akaun = Jumlah penutup aliran akaun", "Aset - Liabiliti = Nilai bersih", "Jumlah tuntutan = Belanja boleh tuntut dalam terperinci", "Jumlah cukai invois = Jumlah cukai terperinci", "Pindahan seimbang (keluar = masuk)", "Semakan pra-eksport menemui isu berikut", "Eksport juga?", "Amaun kosong atau tidak positif", "Amaun tidak tepat ke sen", "Tarikh tidak sah", "Tarikh pada masa depan", "Nombor invois pendua", "Entri mungkin pendua", "Pindahan tiada akaun destinasi", "Cukai melebihi amaun", "Akaun entri tidak wujud", "Nama akaun pendua — Excel menjumlah ikut nama dan akan menggabungkannya", "Baki akaun negatif", "Tidak seimbang: perbezaan terperinci vs bulanan", "Tidak seimbang: perbezaan terperinci vs kategori", "🧾 Log operasi (sejarah perubahan)", "Tiada perubahan lagi. Suntingan dan pemadaman direkod di sini, disimpan hanya pada peranti ini.", "Suntingan, pemadaman, perubahan kategori dan pengosongan direkod dengan masa dan nilai sebelum/selepas, disimpan hanya pada peranti ini; helaian log boleh dilampirkan semasa eksport Excel.", "Sunting entri", "Padam entri", "Tukar kategori", "Kosongkan entri"], "id": ["Pemeriksaan", "Item pemeriksaan", "Nilai kiri", "Nilai kanan", "Selisih", "Hasil", "Seimbang", "Selisih", "Log operasi", "Tindakan", "Sebelum", "Sesudah", "Waktu", "Total pendapatan rinci = Total pendapatan bulanan", "Total pengeluaran rinci = Total pengeluaran bulanan", "Total pendapatan rinci = Total pendapatan kategori", "Total pengeluaran rinci = Total pengeluaran kategori", "Saldo rinci = Total saldo tahunan", "Saldo berjalan terakhir = Saldo rinci", "Total akhir = Total awal + Pendapatan - Pengeluaran + Transfer", "Total saldo akun = Total akhir arus akun", "Aset - Liabilitas = Kekayaan bersih", "Total klaim = Pengeluaran dapat diganti dalam rinci", "Total pajak faktur = Total pajak rinci", "Transfer seimbang (keluar = masuk)", "Pemeriksaan pra-ekspor menemukan masalah berikut", "Tetap ekspor?", "Jumlah kosong atau tidak positif", "Jumlah tidak tepat sampai sen", "Tanggal tidak valid", "Tanggal di masa depan", "Nomor faktur duplikat", "Entri mungkin duplikat", "Transfer tanpa akun tujuan", "Pajak melebihi jumlah", "Akun entri tidak ada", "Nama akun duplikat — Excel menjumlah berdasarkan nama dan akan menggabungkannya", "Saldo akun negatif", "Tidak seimbang: selisih rinci vs bulanan", "Tidak seimbang: selisih rinci vs kategori", "🧾 Log operasi (riwayat perubahan)", "Belum ada perubahan. Edit dan hapus dicatat di sini, hanya disimpan di perangkat ini.", "Edit, hapus, ubah kategori, dan pengosongan dicatat dengan waktu serta nilai sebelum/sesudah, hanya disimpan di perangkat ini; lembar log dapat dilampirkan saat ekspor Excel.", "Edit entri", "Hapus entri", "Ubah kategori", "Kosongkan entri"], "fr": ["Contrôle", "Élément de contrôle", "Valeur gauche", "Valeur droite", "Différence", "Résultat", "Équilibré", "Écart de", "Journal des opérations", "Action", "Avant", "Après", "Heure", "Total revenus détail = Total revenus mensuel", "Total dépenses détail = Total dépenses mensuel", "Total revenus détail = Total revenus par catégorie", "Total dépenses détail = Total dépenses par catégorie", "Solde détail = Total solde annuel", "Dernier solde cumulé = Solde détail", "Total clôture = Total ouverture + Revenus - Dépenses + Virements", "Total soldes comptes = Total clôture flux", "Actifs - Passifs = Valeur nette", "Total note de frais = Dépenses remboursables du détail", "Total taxe factures = Total taxe détail", "Virements équilibrés (sortant = entrant)", "Le contrôle avant export a trouvé ces problèmes", "Exporter quand même ?", "Montant vide ou non positif", "Montant non exact au centime", "Date invalide", "Date dans le futur", "Numéro de facture en double", "Écriture possiblement en double", "Virement sans compte destinataire", "Taxe supérieure au montant", "Le compte de l'écriture n'existe pas", "Nom de compte en double — Excel additionne par nom et les fusionnera", "Solde du compte négatif", "Déséquilibre : différence détail vs mensuel", "Déséquilibre : différence détail vs catégorie", "🧾 Journal des opérations (historique)", "Aucune modification pour l'instant. Les modifications et suppressions sont journalisées ici, stockées uniquement sur cet appareil.", "Modifications, suppressions, changements de catégorie et effacement sont journalisés avec heure et valeurs avant/après, stockés uniquement sur cet appareil ; la feuille journal peut être jointe à l'export Excel.", "Modifier l'écriture", "Supprimer l'écriture", "Changer de catégorie", "Effacer les écritures"], "ja": ["照合", "照合項目", "左値", "右値", "差額", "結論", "一致", "差", "操作ログ", "操作", "変更前", "変更後", "時刻", "明細収入合計 = 月次収入合計", "明細支出合計 = 月次支出合計", "明細収入合計 = カテゴリ収入合計", "明細支出合計 = カテゴリ支出合計", "明細残高 = 年次残高合計", "累計残高最終行 = 明細残高", "期末合計 = 期首合計 + 当期収入 - 当期支出 + 当期振替", "口座残高合計 = 口座フロー期末合計", "資産合計 - 負債合計 = 純資産", "精算書合計 = 明細の精算待ち支出合計", "請求書税額合計 = 明細税額合計", "振替の貸借一致（振出合計 = 振入合計）", "書き出し前チェックで次の問題が見つかりました", "それでも書き出しますか？", "金額が空または0以下", "金額が1セント単位で正確でない", "日付が異常", "日付が未来", "請求書番号が重複", "重複の可能性がある明細", "振替先口座がない", "税額が金額を超えている", "明細の口座が存在しない", "口座名が重複—Excelは名前で集計し合算されます", "口座残高がマイナス", "不一致：明細と月次集計の差額", "不一致：明細とカテゴリ集計の差額", "🧾 操作ログ（変更履歴）", "まだ変更記録がありません。編集・削除はここに記録され、この端末にのみ保存されます。", "編集・削除・カテゴリ変更・全消去は時刻と変更前後の内容を記録し、この端末にのみ保存されます。Excel書き出し時に操作ログシートを添付できます。", "明細を編集", "明細を削除", "カテゴリ変更", "明細を全消去"], "ru": ["Проверка", "Пункт проверки", "Левое значение", "Правое значение", "Разница", "Итог", "Сходится", "Расхождение", "Журнал операций", "Действие", "До", "После", "Время", "Итого доходов детали = Итого доходов по месяцам", "Итого расходов детали = Итого расходов по месяцам", "Итого доходов детали = Итого доходов по категориям", "Итого расходов детали = Итого расходов по категориям", "Остаток детали = Итого остатка за год", "Последний накопленный остаток = Остаток детали", "Итого на конец = Итого на начало + Доходы - Расходы + Переводы", "Итого остатков счетов = Итого на конец движения", "Активы - Пассивы = Чистая стоимость", "Итого авансового отчёта = Возмещаемые расходы в детали", "Итого налога счетов = Итого налога детали", "Переводы сходятся (исходящие = входящие)", "Проверка перед экспортом нашла следующие проблемы", "Всё равно экспортировать?", "Сумма пуста или не положительна", "Сумма не точна до цента", "Некорректная дата", "Дата в будущем", "Дублирующийся номер счёта", "Возможная дублирующаяся запись", "Перевод без счёта получателя", "Налог превышает сумму", "Счёт записи не существует", "Дублирующееся имя счёта — Excel суммирует по имени и объединит их", "Остаток счёта отрицательный", "Не сходится: разница деталь vs месяцы", "Не сходится: разница деталь vs категории", "🧾 Журнал операций (история изменений)", "Изменений пока нет. Правки и удаления записываются здесь и хранятся только на этом устройстве.", "Правки, удаления, смена категории и очистка записываются со временем и значениями до/после, хранятся только на этом устройстве; лист журнала можно приложить при экспорте в Excel.", "Изменить запись", "Удалить запись", "Сменить категорию", "Очистить записи"], "es": ["Comprobación", "Elemento de comprobación", "Valor izquierdo", "Valor derecho", "Diferencia", "Resultado", "Cuadra", "Descuadre de", "Registro de operaciones", "Acción", "Antes", "Después", "Hora", "Total ingresos detalle = Total ingresos mensual", "Total gastos detalle = Total gastos mensual", "Total ingresos detalle = Total ingresos por categoría", "Total gastos detalle = Total gastos por categoría", "Saldo detalle = Total saldo anual", "Último saldo acumulado = Saldo detalle", "Total cierre = Total apertura + Ingresos - Gastos + Transferencias", "Total saldos cuentas = Total cierre flujo", "Activos - Pasivos = Patrimonio neto", "Total informe gastos = Gastos reembolsables del detalle", "Total impuesto facturas = Total impuesto detalle", "Transferencias cuadran (saliente = entrante)", "La comprobación previa encontró estos problemas", "¿Exportar de todos modos?", "Importe vacío o no positivo", "Importe no exacto al céntimo", "Fecha no válida", "Fecha en el futuro", "Número de factura duplicado", "Posible apunte duplicado", "Transferencia sin cuenta destino", "Impuesto mayor que el importe", "La cuenta del apunte no existe", "Nombre de cuenta duplicado: Excel suma por nombre y los fusionará", "Saldo de la cuenta negativo", "Descuadre: diferencia detalle vs mensual", "Descuadre: diferencia detalle vs categoría", "🧾 Registro de operaciones (historial)", "Aún no hay cambios. Las ediciones y eliminaciones se registran aquí, solo en este dispositivo.", "Ediciones, eliminaciones, cambios de categoría y vaciado se registran con hora y valores antes/después, solo en este dispositivo; la hoja de registro puede adjuntarse al exportar a Excel.", "Editar apunte", "Eliminar apunte", "Cambiar categoría", "Vaciar apuntes"]};
+for(const lang in XL_AUDIT_TR){
+  I18N[lang]=I18N[lang]||{};
+  XL_AUDIT_KEYS.forEach((k,i)=>{if(XL_AUDIT_TR[lang][i])I18N[lang][k]=XL_AUDIT_TR[lang][i]});
+}
+_i18nRe=null;
 /* 导出/导入设置持久化（存 settings，EXE 版随 data.json 落盘） */
 function xlOpts(){
-  const d={preset:"standard",range:"all",from:"",to:"",sheets:{detail:1,monthly:1,cat:1,charts:1,annual:1,accounts:1,flow:1,reimburse:1,invoice:1,budget:1,goals:1},
+  const d={preset:"standard",range:"all",from:"",to:"",sheets:{detail:1,monthly:1,cat:1,charts:1,annual:1,accounts:1,flow:1,reimburse:1,invoice:1,budget:1,goals:1,check:1,oplog:0},
     amtFmt:"yen",formula:1,prefix:"",paper:"A4",orient:"auto",blankRows:20,bigLine:1000,protect:0,protectPw:"",
     dateFmt:"",hiddenCols:{},colOrder:null,headerNames:{},debitDir:"in",unit:1,importTemplates:{}};
   settings.xl=Object.assign(d,settings.xl||{});
@@ -2103,9 +2164,9 @@ const XL_COLS=[
  {k:"invoiceNo",h:"发票号码",w:22},{k:"tax",h:"税额",w:11},{k:"upper",h:"大写金额",w:26}];
 const XL_PRESETS={
  standard:["seq","voucher","date","desc","cat","type","in","out","transfer","running","account","toAccount","tags","note","reimburse","source","invoiceNo","tax","upper"],
- cash:["date","voucher","desc","cat","debit","credit","balance","account","note","reimburse","upper"],
- bank:["date","desc","cat","out","in","balance","account","note","invoiceNo","upper"],
- simple:["date","desc","cat","amount","type","running","account","note","upper"]};
+ cash:["date","voucher","desc","cat","debit","credit","transfer","balance","account","toAccount","note","reimburse","upper"],
+ bank:["date","desc","cat","out","in","transfer","balance","account","toAccount","note","invoiceNo","upper"],
+ simple:["date","desc","cat","amount","type","transfer","running","account","toAccount","note","upper"]};
 function xlColList(){
   const o=xlOpts();
   let cols=(XL_PRESETS[o.preset]||XL_PRESETS.standard).slice();
@@ -2123,7 +2184,8 @@ function xlHeader(col){
 }
 /* 中文大写金额 */
 function cnUpper(n){
-  n=Math.round(Math.abs(Number(n)||0)*100)/100;
+  const neg=Number(n)<0;
+  n=round2(Math.abs(Number(n)||0));
   const d="零壹贰叁肆伍陆柒捌玖",u=["","拾","佰","仟"],big=["","万","亿","万亿"];
   let int=Math.floor(n),frac=Math.round((n-int)*100);
   if(int===0&&frac===0)return"零元整";
@@ -2148,7 +2210,7 @@ function cnUpper(n){
     if(jiao)out+=d[jiao]+"角";else if(fen)out+="零";
     if(fen)out+=d[fen]+"分";else out+="整";
   }
-  return out;
+  return (neg?"负":"")+out;
 }
 /* 金额算式：35+12*2、(100+20)/3，安全解析不 eval */
 function evalAmountExpr(s){
@@ -2164,7 +2226,7 @@ function evalAmountExpr(s){
     if(s[i]==="+"){i++;return factor()}
     const m=s.slice(i).match(/^\d*\.?\d+/);if(!m)throw 0;i+=m[0].length;return parseFloat(m[0]);
   }
-  try{const v=expr();return i===s.length&&isFinite(v)?Math.round(v*100)/100:NaN}catch(e){return NaN}
+  try{const v=expr();return i===s.length&&isFinite(v)?round2(v):NaN}catch(e){return NaN}
 }
 /* ===== 导出引擎：动态样式（金额/日期格式、锁定变体、条件格式 dxfs） ===== */
 function xlStylesXML(o){
@@ -2348,9 +2410,10 @@ buildXLSX=function(){
   const L=k=>colIdx[k]!==undefined?colName(colIdx[k]):null;
   const detailName=prefix+trExact("账目明细");
   const D="'"+detailName.replace(/'/g,"''")+"'";
-  const n=list.length,blank=Math.max(0,Math.min(200,Number(o.blankRows)||0));
+  const n=list.length,blank=Math.max(n?0:1,Math.min(200,Number(o.blankRows)||0)); /* 空账本至少留1行，防合计行自引用 */
   const lastData=n+1,lastAll=n+1+blank,totalRow=lastAll+1,balanceRow=lastAll+2;
-  const rng=k=>{const c=L(k);return c?D+"!$"+c+"$2:$"+c+"$"+lastAll:null};
+  const rngEnd=Math.max(2,lastAll);
+  const rng=k=>{const c=L(k);return c?D+"!$"+c+"$2:$"+c+"$"+rngEnd:null};
   const noTC='"<>'+trExact("转账还款").replace(/"/g,'""')+'"';
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   /* 收支求和公式（按预设结构） */
@@ -2379,13 +2442,14 @@ buildXLSX=function(){
     const mk=t.date.slice(0,7).replace("-","");
     voucherCount[mk]=(voucherCount[mk]||0)+1;
     const voucher=mk+"-"+String(voucherCount[mk]).padStart(3,"0");
-    if(isCounted(t))running+=t.type==="in"?t.amount:-t.amount;
+    if(isCounted(t))running=(toCents(running)+(t.type==="in"?toCents(t.amount):-toCents(t.amount)))/100;
     const runCached=r2(running);
     const prevRun=r===2?"0":(L("running")||L("balance"))+(r-1);
     const inC=L("in")||L("debit"),outC=L("out")||L("credit");
     let runFormula;
-    if(L("amount"))runFormula=prevRun+"+"+L("amount")+r;
-    else runFormula=prevRun+"+IF("+inC+r+'="",0,'+inC+r+")-IF("+outC+r+'="",0,'+outC+r+")";
+    const notTC=L("cat")?L("cat")+r+"<>"+q(trExact("转账还款")):"TRUE";
+    if(L("amount"))runFormula=prevRun+"+IF("+notTC+","+L("amount")+r+",0)";
+    else runFormula=prevRun+"+IF("+notTC+",IF("+inC+r+'="",0,'+inC+r+")-IF("+outC+r+'="",0,'+outC+r+"),0)";
     const amtForUpper=L("amount")?("ABS("+L("amount")+r+")"):("IF("+inC+r+'<>"",'+inC+r+","+outC+r+")");
     const cellFor=k=>{
       switch(k){
@@ -2395,12 +2459,12 @@ buildXLSX=function(){
         case "desc":return t.desc;
         case "cat":return trExact(t.cat);
         case "type":return xlCell(trExact(t.type==="in"?"收入":t.type==="out"?"支出":"转账"),XL2.center);
-        case "in":return t.type==="in"?t.amount:null;
-        case "out":return t.type==="out"?t.amount:null;
-        case "transfer":return t.type==="transfer"?t.amount:null;
-        case "debit":return t.type==="in"?t.amount:null;
-        case "credit":return t.type==="out"?t.amount:null;
-        case "amount":return t.type==="transfer"?null:(t.type==="in"?t.amount:-t.amount);
+        case "in":return t.type==="in"?round2(t.amount):null;
+        case "out":return t.type==="out"?round2(t.amount):null;
+        case "transfer":return t.type==="transfer"?round2(t.amount):null;
+        case "debit":return t.type==="in"?round2(t.amount):null;
+        case "credit":return t.type==="out"?round2(t.amount):null;
+        case "amount":return t.type==="transfer"?null:(t.type==="in"?round2(t.amount):-round2(t.amount));
         case "running":case "balance":return xlFormula(runFormula,runCached,i%2?XL2.moneyAlt:XL2.money);
         case "account":return trExact(accountName(t.accountId));
         case "toAccount":return t.type==="transfer"?trExact(accountName(t.toAccountId)):"";
@@ -2426,8 +2490,10 @@ buildXLSX=function(){
       switch(c.k){
         case "seq":return xlFormula('IF('+dateC+r+'="","",ROW()-1)',"",XL2.int);
         case "running":case "balance":{
-          const f=L("amount")?prevRun+"+IF("+L("amount")+r+'="",0,'+L("amount")+r+")"
-            :prevRun+"+IF("+inC+r+'="",0,'+inC+r+")-IF("+outC+r+'="",0,'+outC+r+")";
+          const notTC2=L("cat")?L("cat")+r+"<>"+q(trExact("转账还款")):"TRUE";
+          const delta=L("amount")?"IF("+L("amount")+r+'="",0,'+L("amount")+r+")"
+            :"IF("+inC+r+'="",0,'+inC+r+")-IF("+outC+r+'="",0,'+outC+r+")";
+          const f=prevRun+"+IF("+notTC2+","+delta+",0)";
           return xlFormula('IF('+dateC+r+'="","",'+f+")","",XL2.money);
         }
         case "upper":{
@@ -2464,29 +2530,39 @@ buildXLSX=function(){
   detailRows.push(balCells);
   /* 下拉校验（分类/账户/收支类型），选项放隐藏表 */
   const validations=[];
+  const rangeEnd=Math.max(2,lastAll);
   const listSheetName=prefix+"_lists";
   const catList=[...new Set(allCats().map(trExact))];
   const accList=[...new Set(S.accounts.map(a=>trExact(a.name)))];
   const typeList=[trExact("收入"),trExact("支出"),trExact("转账")];
   const listRef=(col,count)=>"'"+listSheetName.replace(/'/g,"''")+"'!$"+col+"$1:$"+col+"$"+Math.max(1,count);
-  if(L("cat"))validations.push({sqref:L("cat")+"2:"+L("cat")+lastAll,formula1:listRef("A",catList.length)});
-  if(L("account"))validations.push({sqref:L("account")+"2:"+L("account")+lastAll,formula1:listRef("B",accList.length)});
-  if(L("toAccount"))validations.push({sqref:L("toAccount")+"2:"+L("toAccount")+lastAll,formula1:listRef("B",accList.length)});
-  if(L("type"))validations.push({sqref:L("type")+"2:"+L("type")+lastAll,formula1:listRef("C",typeList.length)});
+  if(L("cat"))validations.push({sqref:L("cat")+"2:"+L("cat")+rangeEnd,formula1:listRef("A",catList.length)});
+  if(L("account"))validations.push({sqref:L("account")+"2:"+L("account")+rangeEnd,formula1:listRef("B",accList.length)});
+  if(L("toAccount"))validations.push({sqref:L("toAccount")+"2:"+L("toAccount")+rangeEnd,formula1:listRef("B",accList.length)});
+  if(L("type"))validations.push({sqref:L("type")+"2:"+L("type")+rangeEnd,formula1:listRef("C",typeList.length)});
   /* 条件格式 */
   const condFmt=[];let prio=1;
   const outCol=L("out")||L("credit");
-  if(outCol&&o.bigLine>0)condFmt.push({sqref:outCol+"2:"+outCol+lastAll,dxf:0,priority:prio++,formula:"AND("+outCol+"2<>\"\","+outCol+"2>="+Number(o.bigLine)+")"});
-  if(L("reimburse")&&L("desc"))condFmt.push({sqref:L("desc")+"2:"+L("desc")+lastAll,dxf:1,priority:prio++,formula:"$"+L("reimburse")+"2="+q(trExact("是"))});
+  if(outCol&&o.bigLine>0)condFmt.push({sqref:outCol+"2:"+outCol+rangeEnd,dxf:0,priority:prio++,formula:"AND("+outCol+"2<>\"\","+outCol+"2>="+Number(o.bigLine)+")"});
+  if(L("reimburse")&&L("desc"))condFmt.push({sqref:L("desc")+"2:"+L("desc")+rangeEnd,dxf:1,priority:prio++,formula:"$"+L("reimburse")+"2="+q(trExact("是"))});
   const runCol=L("running")||L("balance");
-  if(runCol)condFmt.push({sqref:runCol+"2:"+runCol+lastAll,dxf:2,priority:prio++,formula:"AND("+runCol+"2<>\"\","+runCol+"2<0)"});
+  if(runCol)condFmt.push({sqref:runCol+"2:"+runCol+rangeEnd,dxf:2,priority:prio++,formula:"AND("+runCol+"2<>\"\","+runCol+"2<0)"});
   if(L("date")&&L("desc")&&(inC2=>inC2)(L("in")||L("debit")||L("amount"))){
     const amtC=L("in")||L("debit")||L("amount");
-    condFmt.push({sqref:L("desc")+"2:"+L("desc")+lastAll,dxf:3,priority:prio++,
-      formula:"COUNTIFS($"+L("date")+"$2:$"+L("date")+"$"+lastAll+",$"+L("date")+"2,$"+L("desc")+"$2:$"+L("desc")+"$"+lastAll+",$"+L("desc")+"2,$"+amtC+"$2:$"+amtC+"$"+lastAll+",$"+amtC+"2)>1"});
+    condFmt.push({sqref:L("desc")+"2:"+L("desc")+rangeEnd,dxf:3,priority:prio++,
+      formula:"COUNTIFS($"+L("date")+"$2:$"+L("date")+"$"+rngEnd+",$"+L("date")+"2,$"+L("desc")+"$2:$"+L("desc")+"$"+rngEnd+",$"+L("desc")+"2,$"+amtC+"$2:$"+amtC+"$"+rngEnd+",$"+amtC+"2)>1"});
   }
   const sheets=[];
   const dateCondFor=r=>","+rng("date")+',">="&$A'+r+","+rng("date")+',"<"&EDATE($A'+r+",1)";
+  /* 笔数：只数计入收支的行（转账/转账还款不算），公式结构合法 */
+  function countCounted(extra){
+    const catCond=L("cat")?","+rng("cat")+","+noTC:"";
+    if(L("type"))return "COUNTIFS("+rng("type")+","+q(trExact("收入"))+catCond+(extra||"")+")"
+      +"+COUNTIFS("+rng("type")+","+q(trExact("支出"))+catCond+(extra||"")+")";
+    const inC2=L("in")||L("debit"),outC2=L("out")||L("credit");
+    return "COUNTIFS("+D+"!$"+inC2+"$2:$"+inC2+"$"+rngEnd+","+q("<>")+catCond+(extra||"")+")"
+      +"+COUNTIFS("+D+"!$"+outC2+"$2:$"+outC2+"$"+rngEnd+","+q("<>")+catCond+(extra||"")+")";
+  }
   const months={};
   list.filter(isCounted).forEach(t=>{const m=t.date.slice(0,7);months[m]=months[m]||{in:0,out:0,n:0};months[m][t.type==="in"?"in":"out"]+=t.amount;months[m].n++});
   const monthKeys=Object.keys(months).sort();
@@ -2497,10 +2573,12 @@ buildXLSX=function(){
         xlFormula(sumIn(dateCondFor(r)),r2(v.in),i%2?XL2.moneyAlt:XL2.money),
         xlFormula(sumOut(dateCondFor(r)),r2(v.out),i%2?XL2.moneyAlt:XL2.money),
         xlFormula("B"+r+"-C"+r,r2(v.in-v.out),i%2?XL2.moneyAlt:XL2.money),
-        xlFormula("COUNTIFS("+rng("date")+dateCondFor(r)+(L("cat")?","+rng("cat")+","+noTC:"")+")",v.n,i%2?XL2.intAlt:XL2.int)];
+        xlFormula(countCounted(dateCondFor(r)),v.n,i%2?XL2.intAlt:XL2.int)];
     })];
   const catsMap={};
-  list.filter(isCounted).forEach(t=>{const k=t.cat+"|"+(t.type==="in"?"收入":"支出");catsMap[k]=catsMap[k]||{sum:0,n:0};catsMap[k].sum+=t.amount;catsMap[k].n++});
+  expenseCats().forEach(c=>catsMap[c+"|支出"]={sum:0,n:0});
+  incomeCats().forEach(c=>catsMap[c+"|收入"]={sum:0,n:0});
+  list.filter(isCounted).forEach(t=>{const k=t.cat+"|"+(t.type==="in"?"收入":"支出");catsMap[k]=catsMap[k]||{sum:0,n:0};catsMap[k].sum=(toCents(catsMap[k].sum)+toCents(t.amount))/100;catsMap[k].n++});
   const catEntries=Object.entries(catsMap).sort((a,b)=>b[1].sum-a[1].sum);
   const catLast=catEntries.length+1;
   const catRows=[["分类","收支","金额","笔数","占同类比例"].map(trExact),
@@ -2509,7 +2587,7 @@ buildXLSX=function(){
       const cond=","+rng("cat")+",$A"+r+(L("type")?","+rng("type")+",$B"+r:"");
       return [trExact(cat),xlCell(trExact(type),XL2.center),
         xlFormula((type==="收入"?sumIn(cond):sumOut(cond)),r2(v.sum),i%2?XL2.moneyAlt:XL2.money),
-        xlFormula("COUNTIFS("+rng("cat")+",$A"+r+(L("type")?","+rng("type")+",$B"+r:"")+")",v.n,i%2?XL2.intAlt:XL2.int),
+        xlFormula("COUNTIFS("+rng("cat")+",$A"+r+","+rng("cat")+","+noTC+(L("type")?","+rng("type")+",$B"+r:"")+")",v.n,i%2?XL2.intAlt:XL2.int),
         xlFormula('IFERROR($C'+r+'/SUMIF($B$2:$B$'+catLast+',$B'+r+',$C$2:$C$'+catLast+'),"")',
           base?Math.round(v.sum/base*10000)/10000:0,i%2?XL2.percentAlt:XL2.percent)];
     })];
@@ -2535,64 +2613,94 @@ buildXLSX=function(){
     if(chartDefs.length)sheets.push({name:prefix+trExact("图表"),rows:[[trExact("图表")]],widths:[14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14],freeze:false,drawing:true,orient:"landscape"});
   }
   /* 年度汇总 */
+  let yKeysCache=[];
   if(o.sheets.annual){
     const years={};
-    list.filter(isCounted).forEach(t=>{const y=t.date.slice(0,4);years[y]=years[y]||{in:0,out:0,n:0};years[y][t.type==="in"?"in":"out"]+=t.amount;years[y].n++});
-    const yKeys=Object.keys(years).sort();
+    list.filter(isCounted).forEach(t=>{const y=t.date.slice(0,4);years[y]=years[y]||{in:0,out:0,n:0};const yk=t.type==="in"?"in":"out";years[y][yk]=(toCents(years[y][yk])+toCents(t.amount))/100;years[y].n++});
+    let yKeys=Object.keys(years).sort();
+    if(yKeys.length){const all=[];for(let y=Number(yKeys[0]);y<=Number(yKeys[yKeys.length-1])+1;y++) /* 预留下一年供续记 */{all.push(String(y));if(!years[y])years[y]={in:0,out:0,n:0}}yKeys=all}
+    yKeysCache=yKeys;
     const rows=[["年份","收入","支出","结余","笔数"].map(trExact),
       ...yKeys.map((y,i)=>{
         const r=i+2,v=years[y];
-        const cond=","+rng("date")+',"">="&DATE($A'+r+",1,1),"+rng("date")+',"<"&DATE($A'+r+"+1,1,1)";
+        const cond=","+rng("date")+',">="&DATE($A'+r+",1,1),"+rng("date")+',"<"&DATE($A'+r+"+1,1,1)";
         return [xlCell(Number(y),XL2.int),
           xlFormula(sumIn(cond),r2(v.in),i%2?XL2.moneyAlt:XL2.money),
           xlFormula(sumOut(cond),r2(v.out),i%2?XL2.moneyAlt:XL2.money),
           xlFormula("B"+r+"-C"+r,r2(v.in-v.out),i%2?XL2.moneyAlt:XL2.money),
-          xlFormula("COUNTIFS("+rng("date")+cond+(L("cat")?","+rng("cat")+","+noTC:"")+")",v.n,i%2?XL2.intAlt:XL2.int)];
+          xlFormula(countCounted(cond),v.n,i%2?XL2.intAlt:XL2.int)];
       })];
     const tr=yKeys.length+2;
+    const sumRange=col=>yKeys.length?"SUM("+col+"2:"+col+(tr-1)+")":"0";
     rows.push([trExact("合计"),
-      xlFormula("SUM(B2:B"+(tr-1)+")",r2(tin),XL2.totalMoney),
-      xlFormula("SUM(C2:C"+(tr-1)+")",r2(tout),XL2.totalMoney),
+      xlFormula(sumRange("B"),r2(tin),XL2.totalMoney),
+      xlFormula(sumRange("C"),r2(tout),XL2.totalMoney),
       xlFormula("B"+tr+"-C"+tr,r2(tin-tout),XL2.totalMoney),
-      xlFormula("SUM(E2:E"+(tr-1)+")",list.filter(isCounted).length,XL2.int)]);
+      xlFormula(sumRange("E"),list.filter(isCounted).length,XL2.int)]);
     sheets.push({name:prefix+trExact("年度汇总"),rows,widths:[12,17,17,17,10],filterLastRow:tr-1,totalRows:[tr]});
   }
-  /* 账户 + 账户流水 */
+  /* 账户 + 账户流水：期初 = 初始余额 + 导出范围外的流水，期末 = 期初 + 本期收支 + 本期转账（勾稽） */
   const accFlowRows=[["账户","期初余额","本期收入","本期支出","本期转账","期末余额"].map(trExact)];
+  const listIds=new Set(list.map(t=>t.id));
+  const flowOf=(rows,a)=>{
+    let cents=0;
+    for(const t of rows){
+      if(t.type==="in"&&t.accountId===a.id)cents+=toCents(t.amount);
+      else if(t.type==="out"&&t.accountId===a.id)cents-=toCents(t.amount);
+      else if(t.type==="transfer"){if(t.accountId===a.id)cents-=toCents(t.amount);if(t.toAccountId===a.id)cents+=toCents(t.amount)}
+    }
+    return cents/100;
+  };
+  let accMeta=null;
   if(S.accounts.length){
-    const nw=netWorth(),lt=loanTotals();
-    const accRows=[["账户","类型","初始余额","当前余额","信用卡额度","还款日"].map(trExact)];
+    const lt=loanTotals();
+    const accRows=[["账户","类型","期初余额","当前余额","信用卡额度","还款日"].map(trExact)];
+    const closings=[];
     S.accounts.forEach((a,i)=>{
-      const r=i+2,name=trExact(a.name);
-      const inF=L("in")||L("debit"),outF=L("out")||L("credit");
+      const r=i+2,name=trExact(a.name),qn=q(name);
+      const opening=(toCents(a.initial)+toCents(flowOf(txs.filter(t=>!listIds.has(t.id)),a)))/100;
+      const inSum=sumAmt(list.filter(t=>t.type==="in"&&t.accountId===a.id),t=>t.amount);
+      const outSum=sumAmt(list.filter(t=>t.type==="out"&&t.accountId===a.id),t=>t.amount);
+      const trSum=sumAmt(list.filter(t=>t.type==="transfer"&&(t.accountId===a.id||t.toAccountId===a.id)),
+        t=>t.toAccountId===a.id?t.amount:-t.amount);
+      const closing=(toCents(opening)+toCents(inSum)-toCents(outSum)+toCents(trSum))/100;
+      closings.push(closing);
+      const inKey=L("in")?"in":L("debit")?"debit":null,outKey=L("out")?"out":L("credit")?"credit":null;
       let balFormula;
-      if(L("amount"))balFormula="$C"+r+"+SUMIF("+rng("account")+",\""+name.replace(/"/g,'""')+"\","+rng("amount")+")";
-      else balFormula="$C"+r+"+SUMIF("+rng("account")+",\""+name.replace(/"/g,'""')+"\","+rng(inF==="in"?"in":"debit")+")"+
-        "-SUMIF("+rng("account")+",\""+name.replace(/"/g,'""')+"\","+rng(outF==="out"?"out":"credit")+")"+
-        (L("transfer")?"-SUMIF("+rng("account")+",\""+name.replace(/"/g,'""')+"\","+rng("transfer")+")":"")+
-        (L("toAccount")?"+SUMIF("+rng("toAccount")+",\""+name.replace(/"/g,'""')+"\","+rng("transfer")+")":"");
-      accRows.push([name,xlCell(trExact(a.type),XL2.center),Number(a.initial)||0,
-        xlFormula(balFormula,r2(accountBalance(a)),i%2?XL2.moneyAlt:XL2.money),
-        a.creditLimit||null,a.repayDay?xlCell(Number(a.repayDay),XL2.int):""]);
-      const inSum=list.filter(t=>t.type==="in"&&t.accountId===a.id).reduce((s,t)=>s+t.amount,0);
-      const outSum=list.filter(t=>t.type==="out"&&t.accountId===a.id).reduce((s,t)=>s+t.amount,0);
-      const trSum=list.filter(t=>t.type==="transfer"&&(t.accountId===a.id||t.toAccountId===a.id))
-        .reduce((s,t)=>s+(t.toAccountId===a.id?t.amount:-t.amount),0);
-      const accCond=","+rng("account")+",\""+name.replace(/"/g,'""')+"\"";
-      accFlowRows.push([name,Number(a.initial)||0,
-        xlFormula(sumIn(accCond),r2(inSum),i%2?XL2.moneyAlt:XL2.money),
-        xlFormula(sumOut(accCond),r2(outSum),i%2?XL2.moneyAlt:XL2.money),
-        xlFormula((L("transfer")&&L("toAccount")?"SUMIF("+rng("toAccount")+",\""+name.replace(/"/g,'""')+"\","+rng("transfer")+")-SUMIF("+rng("account")+",\""+name.replace(/"/g,'""')+"\","+rng("transfer")+")":"0"),
+      if(L("amount"))balFormula="$C"+r+"+SUMIF("+rng("account")+","+qn+","+rng("amount")+")"
+        +(L("transfer")?"-SUMIF("+rng("account")+","+qn+","+rng("transfer")+")":"")
+        +(L("toAccount")&&L("transfer")?"+SUMIF("+rng("toAccount")+","+qn+","+rng("transfer")+")":"");
+      else balFormula="$C"+r+"+SUMIF("+rng("account")+","+qn+","+rng(inKey)+")"
+        +"-SUMIF("+rng("account")+","+qn+","+rng(outKey)+")"
+        +(L("transfer")?"-SUMIF("+rng("account")+","+qn+","+rng("transfer")+")":"")
+        +(L("toAccount")&&L("transfer")?"+SUMIF("+rng("toAccount")+","+qn+","+rng("transfer")+")":"");
+      accRows.push([name,xlCell(trExact(a.type),XL2.center),r2(opening),
+        xlFormula(balFormula,r2(closing),i%2?XL2.moneyAlt:XL2.money),
+        a.creditLimit?round2(a.creditLimit):null,a.repayDay?xlCell(Number(a.repayDay),XL2.int):""]);
+      /* 流水本期收入/支出含「转账还款」分类（钱确实进出账户），与期末勾稽 */
+      const accCond=","+rng("account")+","+qn;
+      const sumInAcc=L("amount")?"SUMIFS("+rng("amount")+","+rng("type")+","+q(trExact("收入"))+accCond+")"
+        :"SUMIFS("+rng(inKey)+accCond+")";
+      const sumOutAcc=L("amount")?"-SUMIFS("+rng("amount")+","+rng("type")+","+q(trExact("支出"))+accCond+")"
+        :"SUMIFS("+rng(outKey)+accCond+")";
+      accFlowRows.push([name,r2(opening),
+        xlFormula(sumInAcc,r2(inSum),i%2?XL2.moneyAlt:XL2.money),
+        xlFormula(sumOutAcc,r2(outSum),i%2?XL2.moneyAlt:XL2.money),
+        xlFormula((L("transfer")&&L("toAccount")?"SUMIF("+rng("toAccount")+","+qn+","+rng("transfer")+")-SUMIF("+rng("account")+","+qn+","+rng("transfer")+")":"0"),
           r2(trSum),i%2?XL2.moneyAlt:XL2.money),
-        xlFormula("$B"+r+"+$C"+r+"-$D"+r+"+$E"+r,r2(accountBalance(a)),i%2?XL2.moneyAlt:XL2.money)]);
+        xlFormula("$B"+r+"+$C"+r+"-$D"+r+"+$E"+r,r2(closing),i%2?XL2.moneyAlt:XL2.money)]);
     });
     const accLast=S.accounts.length+1;
     const recvRow=accLast+1,payRow=accLast+2,assetRow=accLast+3,liabRow=accLast+4,netRow=accLast+5;
+    const assetsC=closings.filter(v=>v>0).reduce((x,v)=>x+toCents(v),0)+toCents(lt.receivable);
+    const liabC=closings.filter(v=>v<0).reduce((x,v)=>x-toCents(v),0)+toCents(lt.payable);
     accRows.push([trExact("借出待收"),"","",r2(lt.receivable),"",""]);
     accRows.push([trExact("借入待还"),"","",r2(lt.payable),"",""]);
-    accRows.push([trExact("资产合计"),"","",xlFormula('SUMIF($D$2:$D$'+accLast+',">0")+$D'+recvRow,r2(nw.assets),XL2.totalMoney),"",""]);
-    accRows.push([trExact("负债合计"),"","",xlFormula('-SUMIF($D$2:$D$'+accLast+',"<0")+$D'+payRow,r2(nw.liabilities),XL2.totalMoney),"",""]);
-    accRows.push([trExact("净资产"),"","",xlFormula("$D"+assetRow+"-$D"+liabRow,r2(nw.net),XL2.totalMoney),"",""]);
+    accRows.push([trExact("资产合计"),"","",xlFormula('SUMIF($D$2:$D$'+accLast+',">0")+$D'+recvRow,assetsC/100,XL2.totalMoney),"",""]);
+    accRows.push([trExact("负债合计"),"","",xlFormula('-SUMIF($D$2:$D$'+accLast+',"<0")+$D'+payRow,liabC/100,XL2.totalMoney),"",""]);
+    accRows.push([trExact("净资产"),"","",xlFormula("$D"+assetRow+"-$D"+liabRow,(assetsC-liabC)/100,XL2.totalMoney),"",""]);
+    accMeta={accLast,recvRow,payRow,assetRow,liabRow,netRow,closings,
+      assets:assetsC/100,liabilities:liabC/100,net:(assetsC-liabC)/100};
     if(o.sheets.accounts)sheets.push({name:prefix+trExact("账户"),rows:accRows,widths:[22,12,15,15,15,10],filterLastRow:accLast,totalRows:[assetRow,liabRow,netRow]});
     if(o.sheets.flow)sheets.push({name:prefix+trExact("账户流水"),rows:accFlowRows,widths:[22,15,15,15,15,15],filterLastRow:accLast});
   }
@@ -2602,10 +2710,10 @@ buildXLSX=function(){
     const rows=[[xlCell(trExact("报销单"),XL2.title),"","","",""],
       [trExact("待报销明细"),"","","",""],
       ["日期","说明","分类","金额","备注"].map(trExact),
-      ...items.map((t,i)=>[xlDateCell(t.date),t.desc,trExact(t.cat),t.amount,t.note||""])];
+      ...items.map((t,i)=>[xlDateCell(t.date),t.desc,trExact(t.cat),round2(t.amount),t.note||""])];
     const tr=rows.length+1;
-    const sum=items.reduce((s,t)=>s+t.amount,0);
-    rows.push([trExact("合计"),"","",xlFormula("SUM(D4:D"+(tr-1)+")",r2(sum),XL2.totalMoney),""]);
+    const sum=sumAmt(items,t=>t.amount);
+    rows.push([trExact("合计"),"","",xlFormula(items.length?"SUM(D4:D"+(tr-1)+")":"0",r2(sum),XL2.totalMoney),""]);
     if(LANG==="zh"||LANG==="zh-TW")rows.push([trExact("合计大写"),cnUpper(sum),"","",""]);
     rows.push(["","","","",""]);
     rows.push([trExact("报销人")+"："+trExact("签字")+" __________","",trExact("审核")+"："+trExact("签字")+" __________","",trExact("批准")+"："+trExact("签字")+" __________"]);
@@ -2618,26 +2726,32 @@ buildXLSX=function(){
     const rows=[["日期","发票号码","销售方","说明","金额","税额","不含税金额","税率"].map(trExact),
       ...invs.map((t,i)=>{
         const r=i+2,seller=(t.desc.match(/发票 · ([^·]+)/)||[])[1]||"";
-        return [xlDateCell(t.date),t.invoiceNo||"",seller.trim(),t.desc,t.amount,
-          t.tax!=null?Number(t.tax):null,
-          xlFormula("E"+r+"-IF(F"+r+'="",0,F'+r+")",r2(t.amount-(Number(t.tax)||0)),i%2?XL2.moneyAlt:XL2.money),
-          xlFormula('IFERROR(F'+r+"/G"+r+',"" )'.replace(" ",""),t.tax&&t.amount-t.tax?Math.round(t.tax/(t.amount-t.tax)*10000)/10000:0,i%2?XL2.percentAlt:XL2.percent)];
+        const amt=round2(t.amount),tax=t.tax!=null?round2(t.tax):null;
+        const excl=(toCents(amt)-toCents(tax||0))/100;
+        return [xlDateCell(t.date),t.invoiceNo||"",seller.trim(),t.desc,amt,tax,
+          xlFormula("E"+r+"-IF(F"+r+'="",0,F'+r+")",r2(excl),i%2?XL2.moneyAlt:XL2.money),
+          xlFormula('IFERROR(F'+r+"/G"+r+',"" )'.replace(" ",""),tax!=null&&excl?Math.round(tax/excl*10000)/10000:"",i%2?XL2.percentAlt:XL2.percent)];
       })];
     const tr=rows.length+1;
+    const invSum=col=>invs.length?"SUM("+col+"2:"+col+(tr-1)+")":"0";
     rows.push([trExact("合计"),"","","",
-      xlFormula("SUM(E2:E"+(tr-1)+")",r2(invs.reduce((s,t)=>s+t.amount,0)),XL2.totalMoney),
-      xlFormula("SUM(F2:F"+(tr-1)+")",r2(invs.reduce((s,t)=>s+(Number(t.tax)||0),0)),XL2.totalMoney),
-      xlFormula("SUM(G2:G"+(tr-1)+")",r2(invs.reduce((s,t)=>s+t.amount-(Number(t.tax)||0),0)),XL2.totalMoney),""]);
+      xlFormula(invSum("E"),r2(sumAmt(invs,t=>t.amount)),XL2.totalMoney),
+      xlFormula(invSum("F"),r2(sumAmt(invs,t=>Number(t.tax)||0)),XL2.totalMoney),
+      xlFormula(invSum("G"),r2(sumAmt(invs,t=>round2(t.amount)-(Number(t.tax)||0))),XL2.totalMoney),""]);
     sheets.push({name:prefix+trExact("发票台账"),rows,widths:[13,24,26,36,15,13,15,10],filterLastRow:tr-1,totalRows:[tr]});
   }
   /* 预算执行 */
   if(o.sheets.budget&&Object.keys(S.catBudgets).length){
     const m=today().slice(0,7),[yy,mm]=m.split("-").map(Number);
-    const status=catBudgetStatus(m);
+    const status=Object.entries(S.catBudgets).map(([cat,b])=>{
+      const used=sumAmt(list.filter(t=>t.type==="out"&&t.cat===cat&&t.date.startsWith(m)),t=>t.amount);
+      const budgetAmt=round2(b);
+      return{cat,budget:budgetAmt,used,left:(toCents(budgetAmt)-toCents(used))/100};
+    });
     const rows=[["分类","每月预算","本月已用","剩余","执行率"].map(trExact),
       ...status.map((r,i)=>{
         const row=i+2;
-        const cond=","+rng("cat")+",$A"+row+","+rng("date")+',"">="&DATE('+yy+","+mm+",1),"+rng("date")+',"<"&EDATE(DATE('+yy+","+mm+",1),1)";
+        const cond=","+rng("cat")+",$A"+row+","+rng("date")+',">="&DATE('+yy+","+mm+",1),"+rng("date")+',"<"&EDATE(DATE('+yy+","+mm+",1),1)";
         return [trExact(r.cat),r.budget,
           xlFormula(sumOut(cond),r2(r.used),i%2?XL2.moneyAlt:XL2.money),
           xlFormula("$B"+row+"-$C"+row,r2(r.left),i%2?XL2.moneyAlt:XL2.money),
@@ -2651,12 +2765,97 @@ buildXLSX=function(){
       ...S.goals.map((g,i)=>{
         const row=i+2;
         return [g.name,g.target,g.saved,
-          xlFormula("MAX(0,$B"+row+"-$C"+row+")",r2(Math.max(0,g.target-g.saved)),i%2?XL2.moneyAlt:XL2.money),
+          xlFormula("MAX(0,$B"+row+"-$C"+row+")",r2(Math.max(0,(toCents(g.target)-toCents(g.saved))/100)),i%2?XL2.moneyAlt:XL2.money),
           g.deadline?xlDateCell(g.deadline,i%2?XL2.dateAlt:XL2.date):"",
           xlFormula('IF($B'+row+'=0,"",$C'+row+"/$B"+row+")",g.target?Math.round(g.saved/g.target*10000)/10000:0,i%2?XL2.percentAlt:XL2.percent)];
       })];
     sheets.push({name:prefix+trExact("存钱目标"),rows,widths:[22,15,15,15,14,10],filterLastRow:rows.length,
       condFmt:[{sqref:"F2:F"+rows.length,colorScale:true,priority:1}]});
+  }
+  /* 校验表：三方勾稽，差额非零标红（给会计看的防错设计） */
+  if(o.sheets.check){
+    const shRef=name=>"'"+(prefix+trExact(name)).replace(/'/g,"''")+"'";
+    const inCol=L("in")||L("debit"),outCol=L("out")||L("credit");
+    const detailIn=sumIn();
+    const detailOut=sumOut();
+    const detailBal=D+"!$"+(L("amount")||inCol)+"$"+balanceRow;
+    const checks=[];
+    const addCheck=(label,leftF,leftV,rightF,rightV)=>checks.push({label,leftF,leftV,rightF,rightV});
+    if(o.sheets.monthly&&monthKeys.length){
+      const mL=monthKeys.length+1;
+      addCheck("明细收入合计 = 月度汇总收入合计",detailIn,tin,"SUM("+shRef("月度汇总")+"!$B$2:$B$"+mL+")",tin);
+      addCheck("明细支出合计 = 月度汇总支出合计",detailOut,tout,"SUM("+shRef("月度汇总")+"!$C$2:$C$"+mL+")",tout);
+    }
+    if(o.sheets.cat&&catEntries.length){
+      addCheck("明细收入合计 = 分类汇总收入合计",detailIn,tin,
+        "SUMIF("+shRef("分类汇总")+"!$B$2:$B$"+catLast+","+q(trExact("收入"))+","+shRef("分类汇总")+"!$C$2:$C$"+catLast+")",tin);
+      addCheck("明细支出合计 = 分类汇总支出合计",detailOut,tout,
+        "SUMIF("+shRef("分类汇总")+"!$B$2:$B$"+catLast+","+q(trExact("支出"))+","+shRef("分类汇总")+"!$C$2:$C$"+catLast+")",tout);
+    }
+    if(o.sheets.annual){
+      const aTr=yKeysCache.length+2;
+      addCheck("明细结余 = 年度汇总结余合计",detailBal,(toCents(tin)-toCents(tout))/100,
+        shRef("年度汇总")+"!$D$"+aTr,(toCents(tin)-toCents(tout))/100);
+    }
+    if(L("running")||L("balance")){
+      const runC=L("running")||L("balance");
+      addCheck("明细累计结余末行 = 明细结余",
+        'IFERROR(LOOKUP(2,1/('+D+"!$"+runC+"$2:$"+runC+"$"+rngEnd+'<>""),'+D+"!$"+runC+"$2:$"+runC+"$"+rngEnd+"),0)",
+        (toCents(tin)-toCents(tout))/100,detailBal,(toCents(tin)-toCents(tout))/100);
+    }
+    if(o.sheets.flow&&accMeta){
+      const fL=accMeta.accLast;
+      addCheck("账户期末合计 = 期初合计 + 本期收入 - 本期支出 + 本期转账",
+        "SUM("+shRef("账户流水")+"!$F$2:$F$"+fL+")",sumAmt(accMeta.closings),
+        "SUM("+shRef("账户流水")+"!$B$2:$B$"+fL+")+SUM("+shRef("账户流水")+"!$C$2:$C$"+fL+")-SUM("+shRef("账户流水")+"!$D$2:$D$"+fL+")+SUM("+shRef("账户流水")+"!$E$2:$E$"+fL+")",
+        sumAmt(accMeta.closings));
+    }
+    if(o.sheets.accounts&&o.sheets.flow&&accMeta){
+      addCheck("账户表余额合计 = 账户流水期末合计",
+        "SUM("+shRef("账户")+"!$D$2:$D$"+accMeta.accLast+")",sumAmt(accMeta.closings),
+        "SUM("+shRef("账户流水")+"!$F$2:$F$"+accMeta.accLast+")",sumAmt(accMeta.closings));
+      addCheck("资产合计 - 负债合计 = 净资产",
+        shRef("账户")+"!$D$"+accMeta.assetRow+"-"+shRef("账户")+"!$D$"+accMeta.liabRow,accMeta.net,
+        shRef("账户")+"!$D$"+accMeta.netRow,accMeta.net);
+    }
+    if(o.sheets.reimburse&&L("reimburse")){
+      const items=list.filter(t=>t.reimburse&&t.type==="out");
+      const rSum=sumAmt(items,t=>t.amount);
+      addCheck("报销单合计 = 明细待报销支出合计",
+        shRef("报销单")+"!$D$"+(items.length+4),rSum,
+        (L("amount")?"-SUMIFS("+rng("amount")+","+rng("type")+","+q(trExact("支出"))+","+rng("reimburse")+","+q(trExact("是"))+")"
+          :"SUMIFS("+D+"!$"+outCol+"$2:$"+outCol+"$"+rngEnd+","+rng("reimburse")+","+q(trExact("是"))+")"),rSum);
+    }
+    if(o.sheets.invoice&&L("tax")){
+      const invs=list.filter(t=>t.invoiceNo||t.tax!=null);
+      addCheck("发票台账税额合计 = 明细税额合计",
+        shRef("发票台账")+"!$F$"+(invs.length+2),sumAmt(invs,t=>Number(t.tax)||0),
+        "SUM("+rng("tax")+")",tTax);
+    }
+    if(L("transfer")){
+      addCheck("转账借贷平衡（转出合计 = 转入合计）",
+        "SUM("+rng("transfer")+")",tTransfer,
+        "SUMIF("+rng("toAccount")+',"<>",'+rng("transfer")+")",tTransfer);
+    }
+    const checkRows=[["校验项目","左值","右值","差额","结论"].map(trExact),
+      ...checks.map((c,i)=>{
+        const r=i+2,diff=(toCents(c.leftV)-toCents(c.rightV))/100;
+        return [trExact(c.label),
+          xlFormula(c.leftF,r2(c.leftV),i%2?XL2.moneyAlt:XL2.money),
+          xlFormula(c.rightF,r2(c.rightV),i%2?XL2.moneyAlt:XL2.money),
+          xlFormula("ROUND($B"+r+"-$C"+r+",2)",r2(diff),i%2?XL2.moneyAlt:XL2.money),
+          xlFormula('IF(ABS($D'+r+')<0.005,'+q("✓ "+trExact("平"))+','+q("✗ "+trExact("差")+" ")+'&TEXT(ABS($D'+r+'),"0.00"))',
+            diff===0?"✓ "+trExact("平"):"✗ "+trExact("差")+" "+Math.abs(diff).toFixed(2),XL2.center)];
+      })];
+    sheets.push({name:prefix+trExact("校验"),rows:checkRows,widths:[52,17,17,14,14],
+      condFmt:[{sqref:"D2:E"+checkRows.length,dxf:0,priority:1,formula:"ABS($D2)>=0.005"}]});
+  }
+  /* 操作日志表（可选附带） */
+  if(o.sheets.oplog){
+    const log=Array.isArray(S.opLog)?S.opLog:[];
+    const rows=[["时间","操作","说明","修改前","修改后"].map(trExact),
+      ...log.map(e=>[String(e.time||"").slice(0,19).replace("T"," "),trExact(e.action),e.detail||"",e.before||"",e.after||""])];
+    sheets.push({name:prefix+trExact("操作日志"),rows,widths:[20,16,36,44,44],filterLastRow:rows.length});
   }
   /* 隐藏选项表（下拉来源） */
   const listRows=[];
@@ -2778,17 +2977,17 @@ function cnUpperToNumber(s){
   if(!/[零壹贰叁肆伍陆柒捌玖拾佰仟万亿角分]/.test(t))return NaN;
   const d={零:0,壹:1,贰:2,叁:3,肆:4,伍:5,陆:6,柒:7,捌:8,玖:9};
   const u={拾:10,佰:100,仟:1000};
-  let total=0,section=0,cur=0,frac=0,seen=false;
+  let total=0,section=0,cur=0,fracCents=0,seen=false;
   for(const ch of t){
     if(ch in d){cur=d[ch];seen=true}
     else if(ch in u){section+=(cur||1)*u[ch];cur=0}
     else if(ch==="万"){section=(section+cur)*10000;total+=section;section=0;cur=0}
     else if(ch==="亿"){section=(section+cur)*100000000;total+=section;section=0;cur=0}
-    else if(ch==="角"){frac+=cur*0.1;cur=0}
-    else if(ch==="分"){frac+=cur*0.01;cur=0}
+    else if(ch==="角"){fracCents+=cur*10;cur=0}
+    else if(ch==="分"){fracCents+=cur;cur=0}
     else if(ch==="|"){total+=section+cur;section=0;cur=0}
   }
-  return seen?Math.round((total+section+cur+frac)*100)/100:NaN;
+  return seen?((total+section+cur)*100+fracCents)/100:NaN;
 }
 function parseMoneyX(v,opts){
   opts=opts||{};
@@ -2796,22 +2995,33 @@ function parseMoneyX(v,opts){
   let t=String(v).trim();
   if(!t||t==="—"||t==="-")return NaN;
   const up=cnUpperToNumber(t);
-  if(!isNaN(up)&&/[壹贰叁肆伍陆柒捌玖拾佰仟]/.test(t))return up*(opts.unit||1);
+  if(!isNaN(up)&&/[壹贰叁肆伍陆柒捌玖拾佰仟]/.test(t))return round2(up*(opts.unit||1));
   let mult=opts.unit||1;
   if(/万\s*元?$/.test(t)){mult*=10000;t=t.replace(/万\s*元?$/,"")}
   t=t.replace(/[¥￥$€\s]/g,"").replace(/元$/,"");
-  /* 越南/欧洲格式 1.234.567,89 */
-  if(/^\-?\(?\d{1,3}(\.\d{3})+(,\d+)?\)?$/.test(t))t=t.replace(/\./g,"").replace(",",".");
-  else if(/^\-?\d+,\d{1,2}$/.test(t))t=t.replace(",",".");
-  else t=t.replace(/,/g,"");
   let neg=false;
   if(/^\(.*\)$/.test(t)){neg=true;t=t.slice(1,-1)}
   if(/-$/.test(t)){neg=true;t=t.slice(0,-1)}
-  const n=parseFloat(t);
-  if(isNaN(n))return NaN;
-  let val=(neg?-Math.abs(n):n)*mult;
+  if(t.startsWith("-")){neg=true;t=t.slice(1)}
+  if(t.startsWith("+"))t=t.slice(1);
+  /* 越南/欧洲格式：1.234.567,89 或 1.234.567（多组千分位点）或 1234,56（逗号小数）。
+     单个点后跟 3 位（如 2.675）按小数处理四舍五入到分，绝不误判成千分位放大 1000 倍。 */
+  if(/^\d{1,3}(\.\d{3}){2,}(,\d+)?$/.test(t))t=t.replace(/\./g,"").replace(",",".");
+  else if(/^\d{1,3}(\.\d{3})+,\d+$/.test(t))t=t.replace(/\./g,"").replace(",",".");
+  else if(/^\d+,\d{1,2}$/.test(t))t=t.replace(",",".");
+  else t=t.replace(/,/g,"");
+  if(!/^\d*(\.\d*)?$/.test(t)||t===""||t===".")return NaN;
+  /* 十进制字符串精确转分（四舍五入），不经浮点 */
+  const [intPart,fracPart=""]=t.split(".");
+  let cents=BigInt(intPart||"0")*100n;
+  const f=(fracPart+"000").slice(0,3);
+  cents+=BigInt(f.slice(0,2));
+  if(f[2]>="5")cents+=1n;
+  let val=Number(cents)/100*mult;
+  val=round2(val);
+  if(neg)val=-val;
   if(opts.red&&val>0)val=-val; /* 红字表示负数 */
-  return Math.round(val*100)/100;
+  return val;
 }
 function detectHeader(rows){
   const aliasNorm={};
@@ -2897,8 +3107,9 @@ function analyzeImport(rows,opts){
       for(const mc of horiz.monthCols){
         const v=parseMoneyX(rows[i][mc.col],{unit});
         if(isNaN(v)||v===0)continue;
+        const isIncome=/收入|工资|薪|奖金|利息|退款|thu|luong/i.test(cat);
         entries.push({date:mc.year+"-"+String(mc.month).padStart(2,"0")+"-01",desc:cat,amount:Math.abs(v),
-          type:v<0?"out":"out",cat,rowNo:i+1});
+          type:v<0?"out":(isIncome?"in":"out"),cat,rowNo:i+1});
       }
     }
     report.ready=entries.length;
@@ -2999,11 +3210,16 @@ function analyzeImport(rows,opts){
 }
 function applyImport(analysis,source){
   let added=0,dup=0;
+  if(!S.openingApplied)S.openingApplied={};
   for(const op of analysis.openingRows||[]){
     if(op.amount){
       const id=resolveAccountId(op.account);
       const acc=S.accounts.find(a=>a.id===id);
-      if(acc&&!txs.some(t=>t.accountId===id))acc.initial=Math.round(((Number(acc.initial)||0)+op.amount)*100)/100;
+      const guardKey=id+"|"+round2(op.amount).toFixed(2);
+      if(acc&&!S.openingApplied[guardKey]&&!txs.some(t=>t.accountId===id)){
+        acc.initial=(toCents(acc.initial)+toCents(op.amount))/100;
+        S.openingApplied[guardKey]=1;
+      }
     }
   }
   for(const e of analysis.entries){
@@ -3106,7 +3322,8 @@ async function parseXLSXSheetsRich(file){
 }
 /* ===== 界面：导出选项 / 粘贴导入 / 列映射弹窗 / 快捷键 ===== */
 const XL_SHEET_DEFS=[["detail","账目明细"],["monthly","月度汇总"],["cat","分类汇总"],["charts","图表"],["annual","年度汇总"],
- ["accounts","账户"],["flow","账户流水"],["reimburse","报销单"],["invoice","发票台账"],["budget","预算执行"],["goals","存钱目标"]];
+ ["accounts","账户"],["flow","账户流水"],["reimburse","报销单"],["invoice","发票台账"],["budget","预算执行"],["goals","存钱目标"],
+ ["check","校验"],["oplog","操作日志"]];
 function xlBuildUI(){
   const o=xlOpts();
   const xlsxBtn=$("xlsxBtn");if(!xlsxBtn||$("xlOptions"))return;
@@ -3374,12 +3591,56 @@ handleFiles=async function(fileList){
   }
   xlNextImport();
 };
+/* 导出前自检：勾稽 + 异常，先列明让用户确认，不静默导出错账 */
+function auditBook(list){
+  const issues=[];
+  const invSeen={},keySeen={};
+  for(const t of list){
+    const tag=t.date+" "+t.desc;
+    if(!t.amount||!(Number(t.amount)>0))issues.push(trExact("金额为空或不大于零")+"："+tag);
+    else if(Math.abs(t.amount*100-toCents(t.amount))>0.001)issues.push(trExact("金额不是整分")+"："+tag+" "+t.amount);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(t.date)||!parseDateStrict(t.date))issues.push(trExact("日期异常")+"："+tag);
+    else if(t.date>today())issues.push(trExact("日期在未来")+"："+tag);
+    if(t.invoiceNo){if(invSeen[t.invoiceNo])issues.push(trExact("发票号码重复")+"："+t.invoiceNo);invSeen[t.invoiceNo]=1}
+    if(t.key){if(keySeen[t.key]&&!/^(manual|split|aa|copy|transfer):/.test(t.key))issues.push(trExact("疑似重复账目")+"："+tag);keySeen[t.key]=1}
+    if(t.type==="transfer"&&(!t.toAccountId||t.toAccountId===t.accountId))issues.push(trExact("转账缺少转入账户")+"："+tag);
+    if(t.tax!=null&&(t.tax<0||toCents(t.tax)>toCents(t.amount)))issues.push(trExact("税额大于金额")+"："+tag);
+    if(!S.accounts.some(a=>a.id===t.accountId))issues.push(trExact("账目账户不存在")+"："+tag);
+  }
+  const names={};
+  for(const a of S.accounts){
+    if(names[a.name])issues.push(trExact("账户重名，Excel 按名称汇总会合并")+"："+a.name);
+    names[a.name]=1;
+    const bal=accountBalance(a);
+    if(bal<0&&a.type!=="信用卡")issues.push(trExact("账户余额为负")+"："+a.name+" "+bal.toFixed(2));
+  }
+  /* 三方勾稽（分整数）：明细 vs 月度 vs 分类 */
+  const counted=list.filter(isCounted);
+  const tin=sumAmt(counted.filter(t=>t.type==="in"),t=>t.amount);
+  const tout=sumAmt(counted.filter(t=>t.type==="out"),t=>t.amount);
+  const byMonth={},byCat={};
+  counted.forEach(t=>{
+    const m=t.date.slice(0,7);byMonth[m]=byMonth[m]||{in:0,out:0};
+    byMonth[m][t.type]=(toCents(byMonth[m][t.type])+toCents(t.amount))/100;
+    const k=t.cat+"|"+t.type;byCat[k]=((toCents(byCat[k]||0)+toCents(t.amount))/100);
+  });
+  const mIn=sumAmt(Object.values(byMonth),v=>v.in),mOut=sumAmt(Object.values(byMonth),v=>v.out);
+  const cIn=sumAmt(Object.entries(byCat).filter(([k])=>k.endsWith("|in")),([,v])=>v);
+  const cOut=sumAmt(Object.entries(byCat).filter(([k])=>k.endsWith("|out")),([,v])=>v);
+  if(toCents(mIn)!==toCents(tin)||toCents(mOut)!==toCents(tout))issues.push(trExact("勾稽不平：明细与月度汇总差额")+" "+((toCents(tin)-toCents(mIn))/100).toFixed(2));
+  if(toCents(cIn)!==toCents(tin)||toCents(cOut)!==toCents(tout))issues.push(trExact("勾稽不平：明细与分类汇总差额")+" "+((toCents(tin)-toCents(cIn))/100).toFixed(2));
+  return issues;
+}
 /* 导出按钮：按选项范围校验 */
 (function(){
   const btn=$("xlsxBtn");if(!btn)return;
   btn.onclick=()=>{
     const o=xlOpts();
-    if(!xlRangeList(o).length){toast("没有可导出的账目（检查时间范围）");return}
+    const list=xlRangeList(o);
+    if(!list.length){toast("没有可导出的账目（检查时间范围）");return}
+    const issues=auditBook(list);
+    if(issues.length&&!confirm(trExact("导出前自检发现以下问题")+"：\n"+issues.slice(0,20).join("\n")
+      +(issues.length>20?"\n…":"")+"\n"+trExact("仍要导出吗？")))return;
     const a=document.createElement("a");
     a.href=URL.createObjectURL(buildXLSX());
     a.download=trExact("自动做账-账本")+"-"+today()+".xlsx";a.click();
